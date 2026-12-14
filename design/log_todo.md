@@ -75,6 +75,12 @@
    - `flutter analyze` pulito, `flutter test` 40 verdi; provato nel browser con la versione di prova: telefono chiaro e scuro, il foglio di «Entro in casa», le due azioni con i loro messaggi, Impostazioni, il tablet.
 11. **La barra in alto dell'iPhone** (14/12, un'altra sessione, finita qui). Per l'app aggiunta alla schermata Home di un iPhone con la Dynamic Island: la striscia dietro l'orologio prende lo sfondo del tema in uso e cambia con il tema; la pagina finisce sopra l'indicatore Home (`viewport-fit=cover` e gli spazi `env(safe-area-inset-*)` passati a Flutter); in `web/index.html` niente più `black-translucent`. Codice in `casa_app/lib/ui/system_bars*.dart`, test in `casa_app/test/system_bars_test.dart`. Provato nel browser: «Automatico» con il telefono scuro e chiaro, il cambio di tema dall'app, 34 punti di indicatore Home simulati (la fine della pagina sale di 34). Su un iPhone vero non è provato.
 
+12. **La casa 3D: piani, strisce LED, zoom e passaggi fluidi** (14/12, notte).
+   - **Schede dei piani**: «Tutte» è diventata «Casa», la pagina principale; solo lì ci sono le carte. Terra, Primo e Secondo aprono quel piano nella casa 3D (vista dall'alto, nomi delle stanze) e mostrano solo le sue luci.
+   - **Apertura più veloce**: il modulo costruisce la casa dopo che la pagina si è disegnata e la fa comparire in dissolvenza; sugli schermi touch niente MSAA sugli schermi nitidi, al massimo 2x di pixel, ombre a 1024. Sul Raspberry nginx comprime i file dell'app (gzip livello 1): la prima apertura scarica circa 4,4 MB invece di 11.
+   - **Strisce LED** (`LED` in `design/casa3d/src/data.js`, dal disegno a mano dell'utente): soggiorno sulla parete sinistra (dimmer «LED sala»), cucina sulla parete di fondo e su quella sinistra (Plus 2PM, «LED cucina 1» e «2»). Un profilo luminoso sotto il soffitto e la luce che scende sulla parete, accesi con la stanza.
+   - **Zoom con due dita** sugli schermi touch (`data-zoom="pinch"`); con il mouse la rotella continua a far scorrere la pagina.
+   - **Passaggi fluidi** tra «Casa» e i piani: un taglio orizzontale scorre tra il soffitto del piano e il tetto (i piani sopra spariscono dall'alto o ricrescono dal basso, niente comparse di colpo), la telecamera vola lungo un arco in 1,1 s, e dopo il primo fotogramma i materiali dei piani nascosti si preparano in background (`compileAsync`), così il primo passaggio non scatta. Il taglio resta sempre acceso e fermo in alto quando non serve: accenderlo e spegnerlo ricompilerebbe tutti i materiali.
 ## File
 
 | File | Cos'è |
@@ -142,6 +148,7 @@ Dopo una ricompilazione, `casa3d.js` va ricaricato sul canvas: cambia l'indirizz
 - [ ] Quando casa-server li saprà comandare: cancello, scene («Sera»), automazioni e tonalità della luce, come nella proposta 6. Con le scene sul server, «Entro in casa» potrà essere la stessa su tutti i telefoni (oggi la scelta delle luci è di ciascun telefono).
 - [x] Scegliere una delle tre bozze del punto 9: scelta la A, nell'app con le carte (punto 10).
 - [ ] Provare l'app con le Shelly vere, dopo averla copiata sul Raspberry (README, «Aggiornare»).
+- [ ] Confermare con l'utente le pareti delle strisce LED (soggiorno: sinistra; cucina: fondo e sinistra): vengono da un disegno a mano.
 - [ ] Sull'iPhone vero, dopo aver tolto e rimesso l'app nella schermata Home: la striscia dietro l'orologio ha il colore del tema e cambia con il tema; la fine della Casa resta sopra l'indicatore Home (punto 11).
 
 ### Dati di esempio previsti

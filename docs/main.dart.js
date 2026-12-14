@@ -45139,7 +45139,7 @@ p=p==null?l:B.d.k(p)
 o=m.z
 o=o.length===0?l:B.b.b7(o,",")
 n=m.Q?l:"false"
-return new A.kX(!0,new A.Ab(A.al(["data-view",m.c.b,"data-floor",k,"data-room",null,"data-select",s,"data-lit",m.r,"data-bg","#"+r,"data-dark",q,"data-fit",p,"data-rooms",o,"data-labels",n,"data-controls",null,"data-zoom","false"],t.N,t.T),m.at,l),l)}}
+return new A.kX(!0,new A.Ab(A.al(["data-view",m.c.b,"data-floor",k,"data-room",null,"data-select",s,"data-lit",m.r,"data-bg","#"+r,"data-dark",q,"data-fit",p,"data-rooms",o,"data-labels",n,"data-controls",null,"data-zoom","pinch"],t.N,t.T),m.at,l),l)}}
 A.Ab.prototype={
 ae(){return new A.FN()}}
 A.FN.prototype={

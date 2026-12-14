@@ -240,3 +240,13 @@ export const area = (poly) => {
 export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
 
 export const heightText = (r) => (r.id === 'terrazzo' ? 'All\'aperto' : fmt(LEVELS[r.f].h / 100) + ' m');
+
+// LED strips along the walls, lit with their room (the user's drawing of 14/12/2026). A strip runs `along` the x or y
+// axis on the inner face of the wall at `at` (plan cm), from `from` to `to`; `dir` is the side of the room (+1 / -1).
+export const LED = {
+  soggiorno: [{ along: 'y', at: 15, from: 300, to: 952, dir: 1 }],          // living room: left wall (dimmer)
+  cucina: [
+    { along: 'x', at: 30, from: 15, to: 488, dir: 1 },                      // kitchen: back wall
+    { along: 'y', at: 15, from: 30, to: 290, dir: 1 },                      // kitchen: left wall
+  ],
+};

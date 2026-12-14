@@ -84,8 +84,8 @@ class House3D extends StatelessWidget {
         'data-rooms': prepare.isEmpty ? null : prepare.join(','),
         'data-labels': labels ? null : 'false',
         'data-controls': controls ? null : 'false',
-        // la rotella fa scorrere la pagina, non avvicina la casa
-        'data-zoom': 'false',
+        // la rotella fa scorrere la pagina, non avvicina la casa; sul telefono si ingrandisce con due dita
+        'data-zoom': 'pinch',
       };
 
   static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

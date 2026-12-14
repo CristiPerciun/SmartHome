@@ -4,7 +4,8 @@
 //   data-select  room id outlined (default: data-room; empty: none)
 //   data-lit     rooms with the light on and how much: "soggiorno:1,camera-retro:0.6"
 //   data-dark    true for the evening look          data-bg / data-ground / data-accent  CSS colours
-//   data-labels  false hides the room names         data-controls false: no orbit   data-zoom false: no wheel zoom
+//   data-labels  false hides the room names         data-controls false: no orbit
+//   data-zoom    false: no zoom; pinch: zoom only with two fingers on touch screens (the wheel keeps scrolling the page)
 //   data-rooms   rooms that may light up, prepared at once: "soggiorno,cucina"
 //   data-fit     camera distance factor (1 = as on the model page, below 1 = closer)
 // A tap on a room (from outside: on a lit window) puts its id in event.casaRoom of the click and in canvas.dataset.pick,
@@ -15,7 +16,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE } from './data.js';
+import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE, LED } from './data.js';
 import PARETE_DATA from './parete.json';
 
 const CX = 251.5, CY = 491;
@@ -30,11 +31,12 @@ const FLOOR = {
   out: [0xd9a487, 'tiles', 1.6, 0.85], raw: [0xc9c5bd, 'plaster', 2, 0.95],
 };
 const LAMPC = new THREE.Color(0xffb35c);
+const LEDC = new THREE.Color(0xffd29a); // warm white LED strips
 const GLOWC = new THREE.Color(0xf6c56c);
 const GLASSC = new THREE.Color(COL.glass);
 const THEMES = {
-  light: { bg: '#f6f4f0', sky: 0xdfe8f2, earth: 0xb8aa92, hemi: 0.3, sunCol: 0xfff1dc, sun: 3.2, shadow: 0.22, ink: '#1b1d20', lamp: 2.6, emis: 0.1, glow: 0.9, env: 0.3, exp: 1 },
-  dark: { bg: '#131517', sky: 0x8ea2c2, earth: 0x24252b, hemi: 0.18, sunCol: 0xb9c8ff, sun: 0.28, shadow: 0.3, ink: '#ecebe7', lamp: 4.6, emis: 0.3, glow: 1.6, env: 0.05, exp: 1 },
+  light: { bg: '#f6f4f0', sky: 0xdfe8f2, earth: 0xb8aa92, hemi: 0.3, sunCol: 0xfff1dc, sun: 3.2, shadow: 0.22, ink: '#1b1d20', lamp: 2.6, emis: 0.1, glow: 0.9, env: 0.3, exp: 1, led: 1.6, wash: 0.75 },
+  dark: { bg: '#131517', sky: 0x8ea2c2, earth: 0x24252b, hemi: 0.18, sunCol: 0xb9c8ff, sun: 0.28, shadow: 0.3, ink: '#ecebe7', lamp: 4.6, emis: 0.3, glow: 1.6, env: 0.05, exp: 1, led: 2.2, wash: 1 },
 };
 
 // ---------------------------------------------------------------- surfaces, drawn once per page and tiled in metres
@@ -237,7 +239,7 @@ function readOpts(c) {
   return {
     view: d.view || 'out', floor: num(d.floor), room: d.room || null, select: d.select === undefined ? null : d.select,
     lit, litKey: d.lit || '', dark: bool(d.dark, false), bg: d.bg || null, ground: d.ground || null, accent: d.accent || null,
-    labels: bool(d.labels, true), controls: bool(d.controls, true), zoom: bool(d.zoom, true), fit: num(d.fit) || 1,
+    labels: bool(d.labels, true), controls: bool(d.controls, true), zoom: d.zoom === 'pinch' ? 'pinch' : bool(d.zoom, true), fit: num(d.fit) || 1,
     rooms: (d.rooms || '').split(',').map((s) => s.trim()).filter(Boolean),
   };
 }
@@ -260,6 +262,10 @@ function create(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // a horizontal cut that slides between the floors while the view changes; always on and parked high when still,
+  // because switching clipping on or off would rebuild every material and the move would stutter
+  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
+  renderer.clippingPlanes = [cutPlane];
   const scene = new THREE.Scene();
   // soft light from all around, as in a bright room: what makes the surfaces read as real
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -535,6 +541,45 @@ function create(canvas) {
   // with the whole house in view, that hid the outline: pull it twice as far, so it always comes out on top
   const penMat = new THREE.MeshBasicMaterial({ color: 0x1b1d20, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   const floors = [];
+  // LED strips (LED in data.js): a warm bar just under the ceiling and the light it throws down the wall
+  const ledByRoom = {};
+  {
+    const washTex = new THREE.CanvasTexture(pattern('ledwash', 64, (g, S) => {
+      const v = g.createLinearGradient(0, 0, 0, S); // canvas top = top of the wall
+      v.addColorStop(0, 'rgba(255,255,255,1)');
+      v.addColorStop(0.15, 'rgba(255,255,255,0.9)');
+      v.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+      v.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = v;
+      g.fillRect(0, 0, S, S);
+    }));
+    const pair = (a, b) => [Math.min(a, b), Math.max(a, b)];
+    for (const [id, strips] of Object.entries(LED)) {
+      const r = ROOMS.find((q) => q.id === id);
+      if (!r) continue;
+      const L = LEVELS[r.f], top = L.z + L.h;
+      const mats = (ledByRoom[id] = { strip: [], wash: [] });
+      for (const s of strips) {
+        const d = s.dir || 1, lo = s.from + 2, hi = s.to - 2;
+        const across = (k0, k1) => pair(s.at + d * k0, s.at + d * k1);
+        // the glow on the wall sits just in front of it (and wins the depth test): flush with the wall it flickers away
+        const [sa, sb] = across(1, 5), [wa, wb] = across(0.6, 0.8);
+        const sBox = s.along === 'y' ? [sa, sb, lo, hi] : [lo, hi, sa, sb];
+        const wBox = s.along === 'y' ? [wa, wb, lo, hi] : [lo, hi, wa, wb];
+        // the profile reads as a line of light even from far away: emissive outside the tone mapping
+        const stripMat = std({ color: 0x3a3530, roughness: 0.5, emissive: LEDC, emissiveIntensity: 0, toneMapped: false });
+        tag(new THREE.Mesh(box(...sBox, top - 16, top - 12), stripMat), r.f);
+        const washMat = new THREE.MeshBasicMaterial({ color: LEDC, map: washTex, transparent: true, opacity: 0,
+          blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const wash = new THREE.Mesh(box(...wBox, top - 95, top), washMat);
+        wash.renderOrder = 5; // after the walls, which can fade and so are drawn with the see-through things
+        tag(wash, r.f);
+        mats.strip.push(stripMat);
+        mats.wash.push(washMat);
+      }
+    }
+  }
+
   const RM = {};
   for (const r of ROOMS) {
     const zf = LEVELS[r.f].z;
@@ -571,6 +616,9 @@ function create(canvas) {
 
   const st = { mode: 'out', floor: null, room: null, select: null };
   let ex = 0, tween = null, userMoved = false, hover = null, raf = 0, until = 0, alive = true, firstShown = false;
+  // while moving between a floor and the whole house: the top floor shown before and after (3 = with the roof)
+  let lift = null;
+  const arc = new THREE.Spherical();
   canvas.style.opacity = '0';
   const th = () => (o.dark ? THEMES.dark : THEMES.light);
 
@@ -657,6 +705,11 @@ function create(canvas) {
       s.light.intensity = shown ? s.cur * t.lamp : 0;
       const [dx, dz] = layU(s.f);
       s.light.position.set(X(s.p.x) + dx * ex, M(s.p.z) + dz * ex, Z(s.p.y));
+      const led = ledByRoom[id];
+      if (led) {
+        for (const m of led.strip) m.emissiveIntensity = shown ? s.cur * t.led : 0;
+        for (const m of led.wash) m.opacity = shown ? s.cur * t.wash : 0;
+      }
       for (const m of glassByRoom[id] || []) {
         m.color.copy(GLASSC).lerp(GLOWC, s.cur);
         m.emissive.copy(LAMPC);
@@ -692,7 +745,8 @@ function create(canvas) {
     if (st.mode === 'all') return L >= 0 && L <= 2 && !ob.userData.site;
     if ((L === 3 || ob.userData.site) && ex > 0.01) return false;
     if (st.mode === 'out') return true;
-    return L <= st.floor;
+    // while the cut slides, the floors it is cutting stay drawn
+    return L <= (lift ? Math.max(lift.from, lift.to) : st.floor);
   }
   function frame(bb, zf, polar, lift = 0.4) {
     const target = new THREE.Vector3(X((bb.x0 + bb.x1) / 2), M(zf) + lift, Z((bb.y0 + bb.y1) / 2));
@@ -770,22 +824,46 @@ function create(canvas) {
     for (const id in RM) RM[id].outline.visible = id === st.select;
     paintRooms();
   }
+  // the highest floor a view shows: 3 from outside (roof included), null for the floors side by side
+  const topOf = () => (st.mode === 'out' ? 3 : st.mode === 'all' ? null : st.floor);
+  // height of the cut that leaves floor `top` whole: just over its ceiling, or over the roof
+  const cutAt = (top) => (top >= 3 ? M(870) + 0.4 : M(LEVELS[top].z + LEVELS[top].h) + 0.02);
   function go(animate) {
+    const before = topOf();
     resolveView();
+    const after = topOf();
+    // from a floor to the whole house the floors above grow back from below, the other way they are cut away
+    // from the top: nothing appears or vanishes at once
+    lift = animate && !reduced && before !== null && after !== null && before !== after ? { from: before, to: after } : null;
     applyVisibility();
     const [t, p, e] = viewPose();
     if (animate && !reduced) {
-      tween = { t0: performance.now(), ms: 950, fT: controls.target.clone(), tT: t, fP: camera.position.clone(), tP: p, fE: ex, tE: e };
+      // the camera flies along an arc around what it looks at: it turns and comes closer together, without jerks
+      const sA = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+      const sB = new THREE.Spherical().setFromVector3(p.clone().sub(t));
+      const dTh = Math.atan2(Math.sin(sB.theta - sA.theta), Math.cos(sB.theta - sA.theta)); // the short way round
+      tween = { t0: performance.now(), ms: 1100, fT: controls.target.clone(), tT: t, sA, sB, dTh, fE: ex, tE: e };
       // towards a view that fades the fade comes at once, towards one that doesn't it goes when the camera arrives
       if (fades(st.mode)) edgeFade();
     } else {
       tween = null;
+      cutPlane.constant = 1000;
       controls.target.copy(t);
       camera.position.copy(p);
       ex = e;
       edgeFade();
     }
     wake(400);
+  }
+  // after the first frame: get the materials of what is hidden now (other floors, the roof) ready in the background,
+  // so the first move to another view has nothing to build
+  function precompile() {
+    if (!alive || typeof renderer.compileAsync !== 'function') return;
+    const hidden = tagged.filter((ob) => !ob.visible);
+    for (const ob of hidden) ob.visible = true;
+    const ready = renderer.compileAsync(scene, camera);
+    for (const ob of hidden) ob.visible = visibleFor(ob);
+    ready.catch(() => {});
   }
 
   // see-through walls between the camera and what is looked at
@@ -943,9 +1021,12 @@ function create(canvas) {
     if (tween) {
       const k = ease(Math.min(1, (now - tween.t0) / tween.ms));
       controls.target.lerpVectors(tween.fT, tween.tT, k);
-      camera.position.lerpVectors(tween.fP, tween.tP, k);
+      const { sA, sB } = tween;
+      arc.set(sA.radius * Math.pow(sB.radius / sA.radius, k), sA.phi + (sB.phi - sA.phi) * k, sA.theta + tween.dTh * k);
+      camera.position.setFromSpherical(arc).add(controls.target);
       ex = tween.fE + (tween.tE - tween.fE) * k;
-      if (k >= 1) { tween = null; edgeFade(); }
+      if (lift) cutPlane.constant = cutAt(lift.from) + (cutAt(lift.to) - cutAt(lift.from)) * k;
+      if (k >= 1) { tween = null; lift = null; cutPlane.constant = 1000; applyVisibility(); edgeFade(); }
       busy = true;
     }
     for (const ob of tagged) {
@@ -963,6 +1044,7 @@ function create(canvas) {
       firstShown = true;
       canvas.style.transition = reduced ? '' : 'opacity 0.35s ease';
       canvas.style.opacity = '1';
+      setTimeout(precompile, 0);
     }
     if ((busy || now < until) && !raf) raf = requestAnimationFrame(loop);
   }
@@ -975,7 +1057,7 @@ function create(canvas) {
     const themeChanged = n.dark !== o.dark || n.bg !== o.bg || n.ground !== o.ground || n.accent !== o.accent;
     o = n;
     controls.enabled = o.controls;
-    controls.enableZoom = o.zoom;
+    controls.enableZoom = o.zoom === 'pinch' ? touch : o.zoom;
     for (const id of o.rooms) lamp(id);
     setLit(o.lit);
     if (themeChanged) applyTheme();
@@ -984,7 +1066,7 @@ function create(canvas) {
   }
 
   controls.enabled = o.controls;
-  controls.enableZoom = o.zoom;
+  controls.enableZoom = o.zoom === 'pinch' ? touch : o.zoom;
   for (const id of o.rooms) lamp(id);
   setLit(o.lit);
   for (const id in LP) LP[id].cur = LP[id].level;
