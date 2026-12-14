@@ -9,6 +9,8 @@
 //   data-fit     camera distance factor (1 = as on the model page, below 1 = closer)
 // A tap on a room (from outside: on a lit window) puts its id in event.casaRoom of the click and in canvas.dataset.pick,
 // and fires a bubbling "casa3d:pick" event with detail.room.
+// Speed: a canvas found on the page is built right after the page's next paint (the app shows its cards first) and fades
+// in with its first frame; on touch screens no MSAA on sharp screens, at most 2x pixels and a 1024 shadow map.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -244,9 +246,13 @@ function readOpts(c) {
 function create(canvas) {
   let o = readOpts(canvas);
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // phones and tablets: a weaker GPU drawing on a sharp screen
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const sharp = (window.devicePixelRatio || 1) >= 1.5;
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    // on a sharp screen MSAA costs a lot and shows little; the buffer is kept only for desktop captures
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !sharp, preserveDrawingBuffer: !touch });
   } catch (e) {
     canvas.dataset.casa3dError = 'webgl';
     return null;
@@ -287,7 +293,8 @@ function create(canvas) {
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.position.set(-9, 14, 12); // from the front left: the front in the sun, the long side in shade, the shadow on the lawn
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowSize = touch ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0004;
@@ -563,7 +570,8 @@ function create(canvas) {
   }
 
   const st = { mode: 'out', floor: null, room: null, select: null };
-  let ex = 0, tween = null, userMoved = false, hover = null, raf = 0, until = 0, alive = true;
+  let ex = 0, tween = null, userMoved = false, hover = null, raf = 0, until = 0, alive = true, firstShown = false;
+  canvas.style.opacity = '0';
   const th = () => (o.dark ? THEMES.dark : THEMES.light);
 
   // room names lettered on the floor, turned towards the camera
@@ -904,7 +912,7 @@ function create(canvas) {
     if (!w || !h) return false;
     const b = canvas.getBoundingClientRect();
     const zoom = b.width > 1 ? b.width / w : 1;
-    const want = Math.max(0.75, Math.min(3, (window.devicePixelRatio || 1) * zoom * 1.5, Math.sqrt(2.6e6 / (w * h))));
+    const want = Math.max(0.75, Math.min(touch ? 2 : 3, (window.devicePixelRatio || 1) * zoom * 1.5, Math.sqrt(2.6e6 / (w * h))));
     if (!force && Math.abs(want - pr) < pr * 0.12) return false;
     pr = want;
     renderer.setPixelRatio(pr);
@@ -950,6 +958,12 @@ function create(canvas) {
     if (stepLamps()) busy = true;
     placeLabels();
     renderer.render(scene, camera);
+    if (!firstShown) {
+      // the house appears with its first frame, not as an empty box while it is being built
+      firstShown = true;
+      canvas.style.transition = reduced ? '' : 'opacity 0.35s ease';
+      canvas.style.opacity = '1';
+    }
     if ((busy || now < until) && !raf) raf = requestAnimationFrame(loop);
   }
 
@@ -1012,7 +1026,14 @@ function create(canvas) {
 const live = new Set();
 const OBS = { childList: true, subtree: true, attributes: true, attributeFilter: ATTRS };
 const observed = new WeakSet();
+const pending = new WeakSet();
 let scanTimer = 0;
+// a canvas found on the page waits for the next paint: the page around it (the app's cards and lights) shows first
+function queue(c) {
+  if (c.__casa3d || pending.has(c)) return;
+  pending.add(c);
+  requestAnimationFrame(() => setTimeout(() => { pending.delete(c); if (c.isConnected) attach(c); }, 0));
+}
 function attach(c) {
   if (!c || c.__casa3d) return c ? c.__casa3d : null;
   const inst = create(c);
@@ -1034,7 +1055,7 @@ function scan() {
   }
   for (const root of roots()) {
     if (!observed.has(root)) { observed.add(root); mo.observe(root, OBS); }
-    for (const c of root.querySelectorAll('canvas[data-casa3d]')) attach(c);
+    for (const c of root.querySelectorAll('canvas[data-casa3d]')) queue(c);
   }
 }
 const later = () => { if (!scanTimer) scanTimer = setTimeout(scan, 0); };

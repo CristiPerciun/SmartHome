@@ -24,6 +24,9 @@ void screen(WidgetTester tester, Size size) {
 
 Finder switchOf(String label) => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == label);
 
+/// Una scheda dei piani («Casa» è anche il titolo in alto).
+Finder tabOf(String label) => find.descendant(of: find.byType(PillTabs), matching: find.text(label));
+
 /// Tocca un testo (o un pulsante) anche se è fuori vista: la Casa scorre.
 /// Con [last] l'ultimo di quei testi (il «100%» delle scelte rapide, dopo quello sotto il cursore).
 Future<void> tapText(WidgetTester tester, String text, {bool last = false}) async {
@@ -56,10 +59,10 @@ void main() {
       expect(find.text('Esco di casa'), findsOneWidget);
       expect(find.text('Entro in casa'), findsOneWidget);
       expect(find.text('Scegli le luci da accendere'), findsOneWidget);
-      for (final tab in ['Tutte', 'Terra', 'Primo', 'Secondo']) {
-        expect(find.text(tab), findsOneWidget, reason: tab);
+      for (final tab in ['Casa', 'Terra', 'Primo', 'Secondo']) {
+        expect(tabOf(tab), findsOneWidget, reason: tab);
       }
-      expect(find.text('Fuori'), findsNothing); // niente in giardino
+      expect(tabOf('Fuori'), findsNothing); // niente in giardino
       for (final light in ['Luce garage', 'Faretti', 'Lampada']) {
         expect(find.text(light), findsOneWidget, reason: light);
       }
@@ -77,10 +80,20 @@ void main() {
       expect(find.text('Camera sul retro'), findsOneWidget); // ora la carta dice solo questa stanza
       expect(find.text('Faretti'), findsOneWidget); // la riga non si è spostata via
 
+      // un piano: la casa 3D apre quel piano, le carte stanno solo su «Casa»
       await tapText(tester, 'Secondo');
       expect(find.text('Lampada'), findsOneWidget);
       expect(find.text('Faretti'), findsNothing);
+      expect(find.text('Secondo piano'), findsOneWidget);
+      expect(find.text('Esco di casa'), findsNothing);
+      expect(find.text('Stato'), findsNothing);
+      final house = tester.widget<House3D>(find.byType(House3D));
+      expect((house.camera, house.floor, house.labels), (HouseCamera.floor, 2, true));
 
+      await tester.tap(tabOf('Casa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Faretti'), findsOneWidget);
+      expect(tester.widget<House3D>(find.byType(House3D)).floor, isNull);
       await tapText(tester, 'Esco di casa');
       expect(server.calls, contains('POST scenes/all-off'));
       expect(find.text('Spente 2 luci'), findsOneWidget);
@@ -101,11 +114,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Lampada'), findsOneWidget);
     expect(find.text('Faretti'), findsNothing);
+    expect((house().camera, house().floor), (HouseCamera.floor, 2)); // si apre il secondo piano
 
     house().onPick!('soggiorno');
     await tester.pumpAndSettle();
     expect(find.text('Faretti'), findsOneWidget);
     expect(find.text('Lampada'), findsNothing);
+    expect((house().camera, house().floor), (HouseCamera.floor, 1));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -182,6 +197,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Luce garage'), findsOneWidget);
     expect(find.text('Faretti'), findsNothing);
+    expect((house().camera, house().floor), (HouseCamera.floor, 0)); // a sinistra solo il piano terra
+    expect(find.text('Esco di casa'), findsNothing); // le carte stanno su «Casa»
 
     house().onPick!('bagno-pt'); // stessa scheda, nessuna luce in più
     await tester.pumpAndSettle();

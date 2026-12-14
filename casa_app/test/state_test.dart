@@ -143,9 +143,13 @@ void main() {
       container.listen(floorTabsProvider, (_, _) {});
       List<String> labels() => [for (final i in container.read(homeRowsProvider)) i.channel.label];
 
-      expect(container.read(floorFilterProvider), FloorFilter.tutte);
+      expect(container.read(floorFilterProvider), FloorFilter.casa);
       expect(labels(), ['Luce garage', 'Faretti', 'Lampada']); // il Lampadario non ha stanza, la tapparella non c'è
-      expect(container.read(floorTabsProvider), [FloorFilter.tutte, FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo]);
+      expect(container.read(floorTabsProvider), [FloorFilter.casa, FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo]);
+      expect([for (final f in FloorFilter.values) f.label], ['Casa', 'Terra', 'Primo', 'Secondo', 'Fuori']);
+      // il piano che ogni scheda apre nella casa 3D, e il titolo sopra le sue luci
+      expect([for (final f in FloorFilter.values) f.level], [null, 0, 1, 2, null]);
+      expect([for (final f in FloorFilter.values) f.title], ['Luci', 'Piano terra', 'Primo piano', 'Secondo piano', 'Fuori']);
 
       container.read(floorFilterProvider.notifier).show(FloorFilter.primo);
       expect(labels(), ['Faretti']);
@@ -257,7 +261,7 @@ void main() {
       expect(litRoomNames(groups.values.toList()), ['Soggiorno', 'Camera sul retro']);
       expect({for (final r in rooms) FloorFilter.of(r)}, {FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo, FloorFilter.fuori});
       expect(FloorFilter.primo.matches(rooms.firstWhere((r) => r.id == 'cucina')), isTrue);
-      expect(FloorFilter.tutte.matches(rooms.firstWhere((r) => r.id == 'giardino')), isTrue);
+      expect(FloorFilter.casa.matches(rooms.firstWhere((r) => r.id == 'giardino')), isTrue);
     });
 
     test('la data e il saluto in alto', () {

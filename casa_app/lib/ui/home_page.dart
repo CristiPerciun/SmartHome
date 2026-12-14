@@ -53,8 +53,9 @@ class CasaScreen extends ConsumerWidget {
 
 void openSettings(BuildContext context) => Navigator.of(context).push(riseRoute<void>((_) => const SettingsPage()));
 
-/// Il telefono: la casa e le carte scorrono via, le schede dei piani restano in alto mentre si
-/// scorrono le luci.
+/// Il telefono: sotto la casa le schede dei piani, che restano in alto mentre si scorre. «Casa» è la
+/// pagina principale, con le carte e tutte le luci; un piano apre quel piano nella casa 3D e mostra
+/// solo le sue luci.
 class _PhoneCasa extends ConsumerWidget {
   const _PhoneCasa({required this.height});
 
@@ -64,6 +65,7 @@ class _PhoneCasa extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Casa.of(context);
     final house = (height * 0.4).clamp(220.0, 400.0).toDouble();
+    final filter = ref.watch(floorFilterProvider);
     return RefreshIndicator(
       color: c.primary,
       backgroundColor: c.surfaceRaised,
@@ -82,9 +84,15 @@ class _PhoneCasa extends ConsumerWidget {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 0), child: _Tiles())),
-          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 28, 20, 0), child: SectionTitle('Luci'))),
-          SliverPersistentHeader(pinned: true, delegate: _TabsHeader(background: c.bgApp, padding: const EdgeInsets.fromLTRB(20, 12, 20, 4))),
+          SliverPersistentHeader(pinned: true, delegate: _TabsHeader(background: c.bgApp, padding: const EdgeInsets.fromLTRB(20, 4, 20, 8))),
+          if (filter == FloorFilter.casa)
+            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 0), child: _Tiles())),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, filter == FloorFilter.casa ? 28 : 12, 20, 4),
+              child: SectionTitle(filter.title),
+            ),
+          ),
           const _Rows(padding: EdgeInsets.fromLTRB(20, 0, 20, 24)),
         ],
       ),
@@ -92,8 +100,9 @@ class _PhoneCasa extends ConsumerWidget {
   }
 }
 
-/// Il tablet a muro (e il PC): in alto «Casa» e i pulsanti; sotto, a sinistra la casa a piani tagliati
-/// (si tocca una stanza qualsiasi), a destra le carte e le luci.
+/// Il tablet a muro (e il PC): in alto «Casa» e i pulsanti; sotto, a sinistra la casa (su «Casa» i piani
+/// tagliati, dove si tocca una stanza qualsiasi; su un piano solo quel piano), a destra le schede, le
+/// carte su «Casa» e le luci.
 class _WideCasa extends ConsumerWidget {
   const _WideCasa({required this.width});
 
@@ -102,6 +111,7 @@ class _WideCasa extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Casa.of(context);
+    final filter = ref.watch(floorFilterProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
       child: Column(
@@ -124,9 +134,15 @@ class _WideCasa extends ConsumerWidget {
                     child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
-                        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 16), child: _Tiles())),
-                        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 28), child: SectionTitle('Luci'))),
-                        SliverPersistentHeader(pinned: true, delegate: _TabsHeader(background: c.bgApp, padding: const EdgeInsets.only(top: 12, bottom: 4))),
+                        SliverPersistentHeader(pinned: true, delegate: _TabsHeader(background: c.bgApp, padding: const EdgeInsets.only(top: 12, bottom: 8))),
+                        if (filter == FloorFilter.casa)
+                          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 8), child: _Tiles())),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: filter == FloorFilter.casa ? 28 : 12, bottom: 4),
+                            child: SectionTitle(filter.title),
+                          ),
+                        ),
                         const _Rows(padding: EdgeInsets.only(bottom: 24)),
                       ],
                     ),
@@ -203,13 +219,16 @@ class _House extends ConsumerWidget {
     final levels = ref.watch(roomLevelsProvider);
     final rooms = ref.watch(homeProvider.select((s) => s.rooms));
     final prepare = ref.watch(roomGroupsProvider.select((g) => [for (final x in g) x.room.id].join(',')));
+    // la scheda di un piano apre quel piano; «Casa» e «Fuori» guardano la casa intera
+    final level = ref.watch(floorFilterProvider.select((f) => f.level));
     return House3D(
-      camera: wide ? HouseCamera.all : HouseCamera.out,
+      camera: level != null ? HouseCamera.floor : (wide ? HouseCamera.all : HouseCamera.out),
+      floor: level,
       lit: litAttribute(levels),
       background: c.bgApp,
       dark: c.dark,
-      fit: wide ? null : 0.9,
-      labels: wide,
+      fit: wide || level != null ? null : 0.9,
+      labels: wide || level != null,
       prepare: prepare.isEmpty ? const [] : prepare.split(','),
       onPick: (id) {
         for (final r in rooms) {

@@ -8,11 +8,11 @@ import '../models.dart';
 import 'home.dart';
 import 'settings.dart';
 
-/// La scheda del piano scelta con le schede o toccando una finestra della casa 3D. Torna a «Tutte»
+/// La scheda del piano scelta con le schede o toccando una finestra della casa 3D. Torna a «Casa»
 /// a ogni accesso: vive quanto la schermata principale.
 class FloorFilterNotifier extends Notifier<FloorFilter> {
   @override
-  FloorFilter build() => FloorFilter.tutte;
+  FloorFilter build() => FloorFilter.casa;
 
   void show(FloorFilter filter) => state = filter;
 }
@@ -39,7 +39,7 @@ final arrivalLightsProvider = Provider.autoDispose<List<DeviceChannel>>((ref) {
 /// Le schede da mostrare: «Fuori» solo se in giardino c'è qualcosa.
 final floorTabsProvider = Provider.autoDispose<List<FloorFilter>>((ref) {
   final outside = ref.watch(roomGroupsProvider.select((g) => g.any((x) => FloorFilter.of(x.room) == FloorFilter.fuori)));
-  return [FloorFilter.tutte, FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo, if (outside) FloorFilter.fuori];
+  return [FloorFilter.casa, FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo, if (outside) FloorFilter.fuori];
 });
 
 /// L'ora, per la data sopra il saluto; nei test si ferma su un giorno.

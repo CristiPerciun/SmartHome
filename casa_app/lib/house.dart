@@ -76,7 +76,7 @@ String lightsOnText(int n) => n == 0 ? 'Nessuna luce accesa' : (n == 1 ? '1 luce
 
 /// Le schede dei piani nella Casa: tutta la casa, un piano, o fuori (il giardino).
 enum FloorFilter {
-  tutte('Tutte'),
+  casa('Casa'),
   terra('Terra'),
   primo('Primo'),
   secondo('Secondo'),
@@ -86,7 +86,20 @@ enum FloorFilter {
 
   final String label;
 
-  bool matches(Room room) => this == FloorFilter.tutte || this == of(room);
+  bool matches(Room room) => this == FloorFilter.casa || this == of(room);
+
+  /// Il piano della casa 3D che la scheda apre (0, 1, 2); null per «Casa» e «Fuori», che guardano la
+  /// casa da fuori.
+  int? get level => switch (this) { terra => 0, primo => 1, secondo => 2, _ => null };
+
+  /// Il titolo sopra le luci della scheda.
+  String get title => switch (this) {
+        casa => 'Luci',
+        terra => 'Piano terra',
+        primo => 'Primo piano',
+        secondo => 'Secondo piano',
+        fuori => 'Fuori',
+      };
 
   /// La scheda del piano di una stanza.
   static FloorFilter of(Room room) => switch (floorOf(room)) {
