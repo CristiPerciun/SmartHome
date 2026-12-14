@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../house.dart';
 import '../models.dart';
+import 'focus.dart';
 import 'home.dart';
 import 'settings.dart';
 
@@ -14,7 +15,11 @@ class FloorFilterNotifier extends Notifier<FloorFilter> {
   @override
   FloorFilter build() => FloorFilter.casa;
 
-  void show(FloorFilter filter) => state = filter;
+  /// Una scheda toccata (o una stanza nella casa 3D): la casa lascia la stanza della luce cambiata e va sul piano.
+  void show(FloorFilter filter) {
+    ref.read(focusRoomProvider.notifier).clear();
+    state = filter;
+  }
 }
 
 final floorFilterProvider = NotifierProvider.autoDispose<FloorFilterNotifier, FloorFilter>(FloorFilterNotifier.new);

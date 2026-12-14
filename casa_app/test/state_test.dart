@@ -2,6 +2,7 @@
 import 'package:casa_app/house.dart';
 import 'package:casa_app/models.dart';
 import 'package:casa_app/state/auth.dart';
+import 'package:casa_app/state/focus.dart';
 import 'package:casa_app/state/home.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/state/settings.dart';
@@ -65,6 +66,32 @@ void main() {
       expect(message, 'La Shelly "Garage" non risponde');
       expect(channel(container, 'c4dd57000002/1').channel.isOn, isTrue);
       expect(container.read(homeProvider).busy, isEmpty);
+    });
+
+    test('la casa 3D va sulla stanza della luce che cambia, poi torna da sola o con una scheda', () async {
+      final container = ProviderContainer.test(
+        overrides: [...fakes(FakeServer()), focusHoldProvider.overrideWithValue(const Duration(milliseconds: 60))],
+      );
+      container.listen(homeProvider, (_, _) {});
+      container.listen(focusRoomProvider, (_, _) {});
+      container.listen(floorFilterProvider, (_, _) {});
+      await pumpEventQueue();
+      final faretti = channel(container, 'c4dd57000002/1'); // in soggiorno
+      expect(container.read(focusRoomProvider), isNull);
+
+      await container.read(homeProvider.notifier).command(faretti, {'on': false}, on: false);
+      expect(container.read(focusRoomProvider), 'soggiorno');
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(container.read(focusRoomProvider), isNull); // nessun altro cambio: torna alla vista di prima
+
+      await container.read(homeProvider.notifier).command(faretti, {'on': true}, on: true);
+      expect(container.read(focusRoomProvider), 'soggiorno');
+      container.read(floorFilterProvider.notifier).show(FloorFilter.primo);
+      expect(container.read(focusRoomProvider), isNull); // una scheda toccata la fa tornare subito
+
+      final lampadario = channel(container, 'c4dd57000002/0'); // senza stanza: la casa non si muove
+      await container.read(homeProvider.notifier).command(lampadario, {'on': true}, on: true);
+      expect(container.read(focusRoomProvider), isNull);
     });
 
     test('«Esco di casa» spegne tutto e dice quante luci ha spento', () async {

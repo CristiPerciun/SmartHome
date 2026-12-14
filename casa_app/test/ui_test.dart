@@ -184,6 +184,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('il dimmer nella lista: l\'interruttore che scorre accende, spegne e regola, senza aprire «Regola»', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer();
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    const call = 'POST devices/c4dd57000003/channels/0';
+    final dimmer = find.byWidgetPredicate((w) => w is CasaDimmerSwitch && w.label == 'Lampada');
+
+    expect(dimmer, findsOneWidget);
+    expect(switchOf('Lampada'), findsNothing); // niente interruttore semplice per il dimmer
+    expect(switchOf('Faretti'), findsOneWidget); // le altre luci lo tengono
+    final shown = tester.widget<CasaDimmerSwitch>(dimmer);
+    expect((shown.on, shown.level), (true, 60));
+    expect(tester.getSize(dimmer), tester.getSize(switchOf('Faretti'))); // della misura dell'interruttore normale
+    await tester.ensureVisible(dimmer);
+    await tester.pumpAndSettle();
+
+    // un tocco spegne; il server finto risponde con la luce com'era, al 60%
+    await tester.tap(dimmer);
+    await tester.pumpAndSettle();
+    expect(server.bodies[call], {'on': false});
+    expect(find.text('Luminosità'), findsNothing);
+
+    // trascinato fino in fondo a destra: piena
+    await tester.drag(dimmer, const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(server.bodies[call], {'on': true, 'brightness': 100});
+
+    // verso sinistra: tolti i primi 20 punti (il dito li fa prima che il trascinamento parta), 80 punti
+    // sono metà dei 160 che da qui portano a 0: dal 60% al 30%
+    await tester.drag(dimmer, const Offset(-100, 0));
+    await tester.pumpAndSettle();
+    expect(server.bodies[call], {'on': true, 'brightness': 30});
+
+    // portato tutto a sinistra spegne
+    await tester.drag(dimmer, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(server.bodies[call], {'on': false});
+    expect(find.text('Luminosità'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tablet a muro: la casa a piani tagliati senza carta; una stanza toccata apre il suo piano', (tester) async {
     screen(tester, const Size(1280, 800));
     await tester.pumpWidget(app(FakeServer(), const HomePage()));

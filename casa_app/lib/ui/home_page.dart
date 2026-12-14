@@ -563,8 +563,13 @@ Future<void> sendCommand(BuildContext context, WidgetRef ref, DeviceChannel item
   if (context.mounted) showToast(context, message, error: true);
 }
 
-/// Una luce con l'interruttore. Toccando la riga di un dimmer si apre la pagina con il cursore e le
-/// scelte rapide.
+/// La luminosità di un dimmer, 0-100: 0 spegne, il resto accende anche la luce, come nel design.
+Future<void> sendLevel(BuildContext context, WidgetRef ref, DeviceChannel item, int level) => level == 0
+    ? sendCommand(context, ref, item, {'on': false}, on: false)
+    : sendCommand(context, ref, item, {'on': true, 'brightness': level}, on: true, brightness: level);
+
+/// Una luce con l'interruttore; quella di un dimmer scorre e porta la luminosità. Toccando la riga di
+/// un dimmer si apre la pagina con il cursore e le scelte rapide.
 class DeviceRow extends ConsumerWidget {
   const DeviceRow({super.key, required this.item, required this.roomName});
 
@@ -619,11 +624,20 @@ class DeviceRow extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 8),
-            CasaSwitch(
-              value: ch.isOn,
-              label: ch.label,
-              onChanged: online ? (v) => sendCommand(context, ref, item, {'on': v}, on: v) : null,
-            ),
+            if (ch.isDimmer)
+              CasaDimmerSwitch(
+                on: ch.isOn,
+                level: ch.brightness ?? 100,
+                label: ch.label,
+                onToggle: online ? (v) => sendCommand(context, ref, item, {'on': v}, on: v) : null,
+                onLevel: online ? (v) => sendLevel(context, ref, item, v) : null,
+              )
+            else
+              CasaSwitch(
+                value: ch.isOn,
+                label: ch.label,
+                onChanged: online ? (v) => sendCommand(context, ref, item, {'on': v}, on: v) : null,
+              ),
           ],
         ),
       ),

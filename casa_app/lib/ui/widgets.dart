@@ -1,9 +1,10 @@
-// I componenti di Sistem usati da più schermate: pulsanti, pulsanti icona, interruttore, cursore,
-// carte, etichette di stato, schede, titoli di sezione, il messaggio in basso e la transizione tra
-// le pagine.
+// I componenti di Sistem usati da più schermate: pulsanti, pulsanti icona, interruttore (anche quello
+// che scorre, dei dimmer), cursore, carte, etichette di stato, schede, titoli di sezione, il messaggio
+// in basso e la transizione tra le pagine.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../house.dart';
 import '../theme.dart';
@@ -189,6 +190,180 @@ class CasaSwitch extends StatelessWidget {
                     width: 16,
                     height: 16,
                     decoration: BoxDecoration(color: c.surfaceRaised, shape: BoxShape.circle, boxShadow: c.shadow1),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// L'interruttore che scorre, per le luci dimmerabili (la bozza «2 · Interruttore che scorre», della
+/// misura dell'interruttore normale): la luce calda riempie la pista fino al pallino, e dove sta il
+/// pallino è la luminosità. Un tocco accende o spegne; trascinandolo si regola, e il valore parte
+/// quando lo si lascia. Portato tutto a sinistra spegne.
+class CasaDimmerSwitch extends StatefulWidget {
+  const CasaDimmerSwitch({super.key, required this.on, required this.level, required this.label, this.onToggle, this.onLevel});
+
+  final bool on;
+
+  /// La luminosità, 1-100: a luce spenta quella con cui si riaccende.
+  final int level;
+  final String label;
+
+  /// Il tocco: accendi (true) o spegni. Senza, l'interruttore è smorzato e fermo.
+  final ValueChanged<bool>? onToggle;
+
+  /// Dove si lascia il pallino, 0-100: 0 spegne.
+  final ValueChanged<int>? onLevel;
+
+  @override
+  State<CasaDimmerSwitch> createState() => _CasaDimmerSwitchState();
+}
+
+class _CasaDimmerSwitchState extends State<CasaDimmerSwitch> {
+  // come CasaSwitch: la pista 38×22 in un bersaglio 50×44, il pallino da 16 a 3 dal bordo
+  static const _width = 38.0, _height = 22.0, _knob = 16.0, _inset = 3.0;
+  static const _span = _width - 2 * _inset - _knob;
+  // la luce calda dei LED, come nelle bozze
+  static const _warmSoft = Color(0xFFFFE3A8), _warm = Color(0xFFF2B24C), _warmEdge = Color(0xFFE09A2E);
+  static const _ease = Cubic(0.2, 0.6, 0.2, 1);
+
+  double? _drag; // 0-100 mentre il dito trascina
+  double _dragFrom = 0, _dragX = 0, _roomLeft = 1, _roomRight = 1;
+  bool _focused = false;
+
+  bool get _enabled => widget.onToggle != null;
+  int get _shown => widget.on ? widget.level.clamp(1, 100) : 0;
+
+  void _toggle() => widget.onToggle?.call(!widget.on);
+
+  // La pista è corta e sta sul bordo dello schermo: il dito non segue il pallino, ma lo spazio che ha
+  // da qui al bordo (al massimo 160 punti per lato) va fino a 100 a destra e fino a 0 a sinistra.
+  void _dragStart(DragStartDetails d) {
+    final x = d.globalPosition.dx;
+    _dragFrom = _shown.toDouble();
+    _dragX = x;
+    _roomRight = (MediaQuery.sizeOf(context).width - x - 8).clamp(24.0, 160.0);
+    _roomLeft = (x - 8).clamp(24.0, 160.0);
+    setState(() => _drag = _dragFrom);
+  }
+
+  void _dragUpdate(DragUpdateDetails d) {
+    final dx = d.globalPosition.dx - _dragX;
+    final to = dx >= 0 ? _dragFrom + (100 - _dragFrom) * dx / _roomRight : _dragFrom + _dragFrom * dx / _roomLeft;
+    setState(() => _drag = to.clamp(0.0, 100.0));
+  }
+
+  void _step(int by) {
+    final to = (_shown + by).clamp(0, 100);
+    if (to != _shown) widget.onLevel?.call(to);
+  }
+
+  void _release() {
+    final to = _drag?.round();
+    setState(() => _drag = null);
+    if (to != null && to != _shown) widget.onLevel?.call(to);
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowUp) {
+      _step(5);
+    } else if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowDown) {
+      _step(-5);
+    } else if (event is KeyDownEvent && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space)) {
+      _toggle();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final level = _drag?.round() ?? _shown;
+    final lit = level > 0;
+    final x = _inset + _span * level / 100;
+    // mentre il dito trascina, il pallino lo segue senza ritardo
+    final move = _drag == null ? const Duration(milliseconds: 180) : Duration.zero;
+    String said(int v) => v == 0 ? 'spenta' : '$v%';
+    return Semantics(
+      container: true,
+      slider: true,
+      enabled: _enabled,
+      label: widget.label,
+      value: said(_shown),
+      increasedValue: said((_shown + 5).clamp(0, 100)),
+      decreasedValue: said((_shown - 5).clamp(0, 100)),
+      hint: 'Tocca per accendere o spegnere, trascina per la luminosità',
+      onTap: _enabled ? _toggle : null,
+      onIncrease: _enabled ? () => _step(5) : null,
+      onDecrease: _enabled ? () => _step(-5) : null,
+      child: ExcludeSemantics(
+        child: Opacity(
+          opacity: _enabled ? 1 : 0.45,
+          child: Focus(
+            canRequestFocus: _enabled,
+            onKeyEvent: _key,
+            onFocusChange: (f) => setState(() => _focused = f),
+            child: MouseRegion(
+              cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _enabled ? _toggle : null,
+                onHorizontalDragStart: _enabled ? _dragStart : null,
+                onHorizontalDragUpdate: _enabled ? _dragUpdate : null,
+                onHorizontalDragEnd: _enabled ? (_) => _release() : null,
+                onHorizontalDragCancel: _enabled ? () => setState(() => _drag = null) : null,
+                child: SizedBox(
+                  width: 50,
+                  height: 44,
+                  child: Center(
+                    child: Container(
+                      width: _width,
+                      height: _height,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: c.trackOff,
+                        borderRadius: BorderRadius.circular(_height / 2),
+                        boxShadow: _focused ? [BoxShadow(color: c.ring, spreadRadius: 3)] : null,
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(_height / 2),
+                        border: Border.all(color: lit ? _warmEdge : Colors.transparent),
+                      ),
+                      child: Stack(
+                        children: [
+                          // la luce riempie la pista fino al pallino; al 100% tutta, come l'interruttore acceso
+                          AnimatedPositioned(
+                            duration: move,
+                            curve: _ease,
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: lit ? x + _knob / 2 + (_inset + _knob / 2) * level / 100 : 0,
+                            child: const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [_warmSoft, _warm]))),
+                          ),
+                          AnimatedPositioned(
+                            duration: move,
+                            curve: _ease,
+                            left: x,
+                            top: (_height - _knob) / 2,
+                            width: _knob,
+                            height: _knob,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(color: c.surfaceRaised, shape: BoxShape.circle, boxShadow: c.shadow1),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -9,6 +9,7 @@ import '../api.dart';
 import '../house.dart';
 import '../models.dart';
 import 'auth.dart';
+import 'focus.dart';
 
 /// Il client di casa-server con il token dell'utente collegato. Se cambia l'utente
 /// cambia il client, e lo stato della casa riparte da capo.
@@ -192,6 +193,8 @@ class HomeNotifier extends Notifier<HomeState> {
   /// Un comando a un'uscita. [on] e [brightness] muovono subito l'interruttore e il cursore;
   /// se il comando non va, l'uscita torna com'era.
   Future<String?> command(DeviceChannel item, Map<String, dynamic> body, {bool? on, int? brightness}) async {
+    // la casa 3D si avvicina alla stanza della luce che cambia (focus.dart)
+    if (item.channel.isLight) ref.read(focusRoomProvider.notifier).touch(item.channel.room);
     final api = ref.read(apiProvider);
     final key = item.key;
     final deviceId = item.device.id;

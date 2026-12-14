@@ -8,7 +8,7 @@ import '../house.dart';
 import '../models.dart';
 import '../state/home.dart';
 import '../theme.dart';
-import 'home_page.dart' show sendCommand;
+import 'home_page.dart' show sendCommand, sendLevel;
 import 'settings_page.dart' show editChannel;
 import 'widgets.dart';
 
@@ -57,14 +57,8 @@ class _ChannelBody extends ConsumerWidget {
     final level = ch.brightness ?? 100;
     final lit = online && ch.isOn;
 
-    void setLevel(int v) {
-      if (v == 0) {
-        sendCommand(context, ref, item, {'on': false}, on: false);
-      } else {
-        // il cursore e le scelte rapide accendono anche la lampada, come nel design
-        sendCommand(context, ref, item, {'on': true, 'brightness': v}, on: true, brightness: v);
-      }
-    }
+    // il cursore e le scelte rapide accendono anche la lampada, come nel design
+    void setLevel(int v) => sendLevel(context, ref, item, v);
 
     return Center(
       child: ConstrainedBox(
