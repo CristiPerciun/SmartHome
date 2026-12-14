@@ -1,5 +1,5 @@
 // L'accesso con gli account di casa (CasaAuthService) contro un casa-server finto: login,
-// sessione ricordata, uscita, messaggi d'errore.
+// sessione ricordata o no («Ricordami»), uscita, messaggi d'errore, nome e password da Impostazioni.
 import 'dart:convert';
 
 import 'package:casa_app/state/auth.dart';
@@ -60,6 +60,41 @@ void main() {
     expect(requests.last.url.path, '/casa/api/logout');
     expect(requests.last.headers['Authorization'], 'Bearer tok-1');
     await listening.cancel();
+  });
+
+  test('nome e password da Impostazioni; senza «Ricordami» la sessione non resta', () async {
+    final requests = <http.Request>[];
+    final server = MockClient((r) async {
+      requests.add(r);
+      final body = r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>;
+      return switch ((r.method, r.url.path)) {
+        ('POST', '/casa/api/login') => jsonResponse({'token': 'tok-1', 'email': 'io@casa.test', 'name': 'Cristian'}),
+        ('PATCH', '/casa/api/me') => jsonResponse({'email': 'io@casa.test', 'name': 'Doina'}),
+        ('POST', '/casa/api/me/password') when body?['current'] == 'giusta' => jsonResponse({'ok': true, 'closed': 2}),
+        ('POST', '/casa/api/me/password') => jsonResponse({'detail': 'La password attuale non è giusta'}, 400),
+        _ => jsonResponse({'detail': 'Not Found'}, 404),
+      };
+    });
+    final store = MemorySessionStore();
+    final auth = CasaAuthService(base: base, client: server, store: store);
+    await auth.signIn('io@casa.test', 'giusta', remember: false);
+    expect(store.read()!.remember, isFalse);
+
+    await auth.changeName('  Doina ');
+    final rename = requests.last;
+    expect((rename.method, rename.url.path), ('PATCH', '/casa/api/me'));
+    expect(jsonDecode(rename.body), {'name': '  Doina '});
+    expect(rename.headers['Authorization'], 'Bearer tok-1');
+    expect(auth.userName, 'Doina');
+    expect((store.read()!.name, store.read()!.remember), ('Doina', false)); // resta dov'era la sessione
+
+    expect(await auth.changePassword('giusta', 'nuova-password'), 2);
+    expect(jsonDecode(requests.last.body), {'current': 'giusta', 'new': 'nuova-password'});
+    await expectLater(
+      auth.changePassword('sbagliata', 'nuova-password'),
+      throwsA(isA<AuthFailure>().having((e) => e.message, 'message', 'La password attuale non è giusta')),
+    );
+    expect(await auth.token(), 'tok-1'); // questa sessione resta aperta
   });
 
   test('mostra i messaggi del server', () async {

@@ -34,6 +34,9 @@ void main() {
 
 class DemoAuth implements AuthService {
   String? _user;
+
+  /// Il nome scelto in Impostazioni; se no quello preso dall'email.
+  String? _name;
   final _changes = StreamController<String?>.broadcast();
 
   @override
@@ -43,26 +46,45 @@ class DemoAuth implements AuthService {
   }
 
   @override
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(String email, String password, {bool remember = true}) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
+    _name = null;
     _changes.add(_user = email.trim());
   }
 
   @override
-  Future<void> signOut() async => _changes.add(_user = null);
+  Future<void> signOut() async {
+    _name = null;
+    _changes.add(_user = null);
+  }
 
   @override
   Future<String?> token() async => _user == null ? null : 'prova';
 
-  /// «cristian.rossi@…» → «Cristian».
+  /// «cristian.rossi@…» → «Cristian», finché non lo si cambia in Impostazioni.
   @override
   String? get userName {
+    if (_name case final name?) return name.isEmpty ? null : name;
     final first = (_user ?? '').split('@').first.split(RegExp(r'[._+-]')).first;
     return first.isEmpty ? null : first[0].toUpperCase() + first.substring(1);
   }
 
   @override
   Future<String?> refreshName() async => userName;
+
+  @override
+  Future<void> changeName(String name) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    _name = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
+  }
+
+  /// Nella prova ogni password attuale va bene: conta solo la regola degli 8 caratteri.
+  @override
+  Future<int> changePassword(String current, String next) async {
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (next.length < 8) throw const AuthFailure('La password deve avere almeno 8 caratteri');
+    return 0;
+  }
 }
 
 /// La casa di prova: le stanze vere del modello 3D e nove Shelly, una delle quali spenta.

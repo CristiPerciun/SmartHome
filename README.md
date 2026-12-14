@@ -9,7 +9,7 @@ La casa su tre piani in digitale:
 
 Questo repository invece è pubblico, quindi qui non ci sono password, chiavi, né dominio, indirizzo e utente del Raspberry: dove servono trovi `<il-tuo-dominio>`, `<utente>` e `<ip-del-raspberry>`, e i valori veri sono nel README di sv_home.
 
-**Versione di prova**, con una casa finta: https://cristiperciun.github.io/SmartHome/ (si entra con qualsiasi email e password).
+**L'app**: https://cristiperciun.github.io/SmartHome/ — si entra con il proprio account di casa, creato sul Raspberry. La pagina è su GitHub Pages e parla con casa-server sul Raspberry, che accetta le richieste da `cristiperciun.github.io` (`CORS_ORIGINS` nel suo `.env`). Si compila con `flutter build web --release --base-href /SmartHome/ --dart-define=CASA_API=https://<il-tuo-dominio>/casa/api/`. La versione con una casa finta, senza server, resta in `lib/main_demo.dart`.
 
 Per partire:
 

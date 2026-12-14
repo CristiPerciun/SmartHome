@@ -87,6 +87,12 @@ class FakeAuth implements AuthService {
   String? _user;
   String? name;
   String? freshName;
+
+  /// L'ultimo «Ricordami» dato all'accesso.
+  bool? remembered;
+
+  /// Quante sessioni di altri telefoni chiude il cambio di password.
+  int closedOthers = 1;
   final _changes = StreamController<String?>.broadcast();
 
   @override
@@ -105,10 +111,24 @@ class FakeAuth implements AuthService {
   }
 
   @override
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(String email, String password, {bool remember = true}) async {
     if (password != 'giusta') throw const AuthFailure('Email o password non corrette');
+    remembered = remember;
     _user = email;
     _changes.add(email);
+  }
+
+  @override
+  Future<void> changeName(String value) async {
+    final clean = value.trim();
+    if (clean.length > 40) throw const AuthFailure('Il nome può avere al massimo 40 caratteri');
+    name = clean.isEmpty ? null : clean;
+  }
+
+  @override
+  Future<int> changePassword(String current, String next) async {
+    if (current != 'giusta') throw const AuthFailure('La password attuale non è giusta');
+    return closedOthers;
   }
 
   @override

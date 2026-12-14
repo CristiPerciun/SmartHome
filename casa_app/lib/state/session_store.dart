@@ -5,13 +5,17 @@ import 'session_store_stub.dart' if (dart.library.js_interop) 'session_store_web
 /// La sessione che casa-server dà al login: chi è entrato, il nome per il saluto (può essere
 /// vuoto) e il token da mandare a ogni richiesta.
 class Session {
-  const Session({required this.email, required this.token, this.name = ''});
+  const Session({required this.email, required this.token, this.name = '', this.remember = true});
 
   final String email;
   final String token;
   final String name;
 
-  Session withName(String name) => Session(email: email, token: token, name: name);
+  /// «Ricordami» dell'accesso: la sessione resta anche chiudendo l'app; se no finisce quando si
+  /// chiude l'app (o la scheda del browser).
+  final bool remember;
+
+  Session withName(String name) => Session(email: email, token: token, name: name, remember: remember);
 }
 
 abstract interface class SessionStore {
@@ -31,7 +35,7 @@ abstract interface class PrefsStore {
   void remove(String key);
 }
 
-/// Quella del browser: resta anche chiudendo l'app, finché non si esce dall'account.
+/// Quella del browser: con «Ricordami» resta anche chiudendo l'app, finché non si esce dall'account.
 SessionStore browserSessionStore() => platform.browserSessionStore();
 
 /// Le preferenze del browser: restano anche uscendo dall'account.

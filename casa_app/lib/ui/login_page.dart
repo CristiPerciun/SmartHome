@@ -1,5 +1,5 @@
 // Accesso, nello stile Sistem: la casa vista da fuori con due finestre accese, email, password con
-// «mostra» ed «Entra». Lo stato del modulo è in state/auth.dart.
+// «mostra», «Ricordami» ed «Entra». Lo stato del modulo è in state/auth.dart.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -101,6 +101,26 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                     icon: login.showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                                     tooltip: login.showPassword ? 'Nascondi la password' : 'Mostra la password',
                                     onPressed: () => ref.read(loginProvider.notifier).togglePassword(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Semantics(
+                              checked: login.remember,
+                              label: 'Ricordami su questo dispositivo',
+                              excludeSemantics: true,
+                              child: InkWell(
+                                onTap: () => ref.read(loginProvider.notifier).toggleRemember(),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  child: Row(
+                                    children: [
+                                      CasaCheck(value: login.remember),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text('Ricordami su questo dispositivo', style: c.text(TextScale.base, color: c.textBody))),
+                                    ],
                                   ),
                                 ),
                               ),

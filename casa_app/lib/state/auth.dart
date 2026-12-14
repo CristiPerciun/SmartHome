@@ -13,8 +13,9 @@ abstract interface class AuthService {
   /// L'id dell'utente collegato, o null quando non c'è nessuno; il primo valore arriva subito.
   Stream<String?> userIds();
 
-  /// Lancia [AuthFailure] con il messaggio da mostrare.
-  Future<void> signIn(String email, String password);
+  /// Lancia [AuthFailure] con il messaggio da mostrare. Con [remember] falso la sessione finisce
+  /// quando si chiude l'app.
+  Future<void> signIn(String email, String password, {bool remember = true});
 
   Future<void> signOut();
 
@@ -24,9 +25,16 @@ abstract interface class AuthService {
   /// Il nome per il saluto («Ciao, Cristian»), o null: quello che l'app ricorda.
   String? get userName;
 
-  /// Rilegge il nome dal server (si cambia sul Raspberry con utenti.py) e lo dà; senza rete
-  /// resta quello di prima.
+  /// Rilegge il nome dal server (cambiato da un altro telefono o con utenti.py) e lo dà; senza
+  /// rete resta quello di prima.
   Future<String?> refreshName();
+
+  /// Il nome del saluto, da Impostazioni (vuoto: l'app dice solo «Ciao»). Lancia [AuthFailure].
+  Future<void> changeName(String name);
+
+  /// La password, da Impostazioni: serve quella attuale. Dà quante sessioni di altri telefoni o
+  /// browser ha chiuso il server; questa resta aperta. Lancia [AuthFailure].
+  Future<int> changePassword(String current, String next);
 }
 
 class AuthFailure implements Exception {
@@ -62,7 +70,7 @@ class CasaAuthService implements AuthService {
   }
 
   @override
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(String email, String password, {bool remember = true}) async {
     final Map<String, dynamic> data;
     try {
       data = await sendJson(_client, 'POST', _base.resolve('login'), body: {'email': email, 'password': password});
@@ -71,7 +79,7 @@ class CasaAuthService implements AuthService {
       throw AuthFailure(e.message);
     }
     if (data case {'token': final String token, 'email': final String mail}) {
-      _set(Session(email: mail, token: token, name: data['name'] is String ? data['name'] as String : ''));
+      _set(Session(email: mail, token: token, name: data['name'] is String ? data['name'] as String : '', remember: remember));
     } else {
       throw const AuthFailure('Risposta inattesa dal server');
     }
@@ -115,6 +123,36 @@ class CasaAuthService implements AuthService {
     return userName;
   }
 
+  @override
+  Future<void> changeName(String name) async {
+    final session = _session;
+    if (session == null) throw const AuthFailure('Non sei collegato');
+    final Map<String, dynamic> data;
+    try {
+      data = await sendJson(_client, 'PATCH', _base.resolve('me'), token: session.token, body: {'name': name});
+    } on ApiException catch (e) {
+      throw AuthFailure(e.message);
+    }
+    final saved = data['name'] is String ? data['name'] as String : name.trim();
+    if (identical(_session, session)) {
+      _session = session.withName(saved);
+      _store.write(_session!);
+    }
+  }
+
+  @override
+  Future<int> changePassword(String current, String next) async {
+    final session = _session;
+    if (session == null) throw const AuthFailure('Non sei collegato');
+    try {
+      final data = await sendJson(_client, 'POST', _base.resolve('me/password'),
+          token: session.token, body: {'current': current, 'new': next});
+      return data['closed'] is int ? data['closed'] as int : 0;
+    } on ApiException catch (e) {
+      throw AuthFailure(e.message);
+    }
+  }
+
   void _set(Session? session) {
     _session = session;
     if (session == null) {
@@ -144,16 +182,22 @@ class UserNameNotifier extends Notifier<String?> {
     });
     return auth.userName;
   }
+
+  /// Dopo «Cambia nome» in Impostazioni.
+  void set(String? name) => state = (name == null || name.isEmpty) ? null : name;
 }
 
 final userNameProvider = NotifierProvider<UserNameNotifier, String?>(UserNameNotifier.new);
 
 class LoginState {
-  const LoginState({this.busy = false, this.error, this.showPassword = false});
+  const LoginState({this.busy = false, this.error, this.showPassword = false, this.remember = true});
 
   final bool busy;
   final String? error;
   final bool showPassword;
+
+  /// «Ricordami»: resta collegato anche chiudendo l'app.
+  final bool remember;
 }
 
 /// Il modulo «Entra»: controlla i campi, chiama l'accesso e tiene l'errore da mostrare.
@@ -161,24 +205,27 @@ class LoginController extends Notifier<LoginState> {
   @override
   LoginState build() => const LoginState();
 
-  void togglePassword() => state = LoginState(error: state.error, showPassword: !state.showPassword);
+  void togglePassword() => state = LoginState(error: state.error, showPassword: !state.showPassword, remember: state.remember);
+
+  void toggleRemember() => state = LoginState(error: state.error, showPassword: state.showPassword, remember: !state.remember);
 
   Future<void> signIn(String email, String password) async {
     if (state.busy) return;
     final show = state.showPassword;
+    final remember = state.remember;
     final mail = email.trim();
     if (mail.isEmpty || password.isEmpty) {
-      state = LoginState(error: 'Inserisci email e password', showPassword: show);
+      state = LoginState(error: 'Inserisci email e password', showPassword: show, remember: remember);
       return;
     }
-    state = LoginState(busy: true, showPassword: show);
+    state = LoginState(busy: true, showPassword: show, remember: remember);
     final auth = ref.read(authServiceProvider);
     try {
-      await auth.signIn(mail, password);
+      await auth.signIn(mail, password, remember: remember);
       // Entrato: la pagina di accesso se ne va e con lei questo stato.
-      if (ref.mounted) state = LoginState(showPassword: show);
+      if (ref.mounted) state = LoginState(showPassword: show, remember: remember);
     } on AuthFailure catch (e) {
-      if (ref.mounted) state = LoginState(error: e.message, showPassword: show);
+      if (ref.mounted) state = LoginState(error: e.message, showPassword: show, remember: remember);
     }
   }
 }

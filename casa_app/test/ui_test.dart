@@ -4,6 +4,7 @@
 // «nome e stanza», il tema, l'accesso e la sessione chiusa.
 import 'package:casa_app/main.dart';
 import 'package:casa_app/state/session_store.dart';
+import 'package:casa_app/ui/account_sheets.dart';
 import 'package:casa_app/theme.dart';
 import 'package:casa_app/ui/arrival_sheet.dart';
 import 'package:casa_app/ui/home_page.dart';
@@ -237,6 +238,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Impostazioni → Account: cambia nome e password', (tester) async {
+    screen(tester, const Size(430, 2600));
+    final auth = FakeAuth(name: 'Cristian');
+    await tester.pumpWidget(ProviderScope(overrides: fakes(FakeServer(), auth: auth), child: const CasaApp()));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester);
+
+    await tapText(tester, 'Cambia nome');
+    await tester.enterText(find.descendant(of: find.byType(NameSheet), matching: find.byType(TextField)), ' Doina ');
+    await tapText(tester, 'Salva');
+    expect(find.byType(NameSheet), findsNothing);
+    expect(auth.name, 'Doina');
+    expect(find.text('Nome cambiato'), findsOneWidget);
+    expect(find.text('Doina'), findsNWidgets(2)); // nella carta e nella riga del nome
+
+    await tapText(tester, 'Cambia password');
+    final fields = find.descendant(of: find.byType(PasswordSheet), matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), 'giusta');
+    await tester.enterText(fields.at(1), 'nuova-password');
+    await tester.enterText(fields.at(2), 'altra-password');
+    await tapText(tester, 'Salva');
+    expect(find.text('Le due password nuove non sono uguali'), findsOneWidget);
+    await tester.enterText(fields.at(1), 'corta');
+    await tester.enterText(fields.at(2), 'corta');
+    await tapText(tester, 'Salva');
+    expect(find.text('La nuova password deve avere almeno 8 caratteri'), findsOneWidget);
+    await tester.enterText(fields.at(0), 'sbagliata');
+    await tester.enterText(fields.at(1), 'nuova-password');
+    await tester.enterText(fields.at(2), 'nuova-password');
+    await tapText(tester, 'Salva');
+    expect(find.text('La password attuale non è giusta'), findsOneWidget); // detto dal server
+    await tester.enterText(fields.at(0), 'giusta');
+    await tapText(tester, 'Salva');
+    expect(find.byType(PasswordSheet), findsNothing);
+    expect(find.text('Password cambiata: scollegato 1 altro dispositivo'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tema: il pulsante in alto passa allo scuro, Impostazioni torna ad «Automatico»', (tester) async {
     screen(tester, const Size(430, 2000));
     final prefs = MemoryPrefsStore();
@@ -262,9 +301,14 @@ void main() {
   testWidgets('Accesso: password sbagliata, poi dentro; «Esci dall\'account» torna all\'accesso', (tester) async {
     screen(tester, const Size(430, 1000));
     final server = FakeServer();
-    await tester.pumpWidget(ProviderScope(overrides: fakes(server, auth: FakeAuth(user: null)), child: const CasaApp()));
+    final auth = FakeAuth(user: null);
+    await tester.pumpWidget(ProviderScope(overrides: fakes(server, auth: auth), child: const CasaApp()));
     await tester.pumpAndSettle();
     expect(find.text('Entra con il tuo account di casa per accendere e spegnere le luci, in casa e fuori casa.'), findsOneWidget);
+    expect(tester.widget<CasaCheck>(find.byType(CasaCheck)).value, isTrue); // «Ricordami» acceso all'inizio
+    await tester.tap(find.text('Ricordami su questo dispositivo'));
+    await tester.pump();
+    expect(tester.widget<CasaCheck>(find.byType(CasaCheck)).value, isFalse);
 
     await tester.tap(find.text('Entra'));
     await tester.pumpAndSettle();
@@ -280,6 +324,7 @@ void main() {
     await tester.tap(find.text('Entra'));
     await tester.pumpAndSettle();
     expect(find.text('Esco di casa'), findsOneWidget);
+    expect(auth.remembered, isFalse); // la sessione finirà chiudendo l'app
 
     await openSettingsPage(tester);
     await tester.scrollUntilVisible(find.text("Esci dall'account"), 300);

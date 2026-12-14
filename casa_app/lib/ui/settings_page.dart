@@ -11,6 +11,7 @@ import '../state/home.dart';
 import '../state/settings.dart';
 import '../state/view.dart';
 import '../theme.dart';
+import 'account_sheets.dart';
 import 'arrival_sheet.dart';
 import 'house_3d.dart';
 import 'widgets.dart';
@@ -357,6 +358,40 @@ class _ThemeSection extends ConsumerWidget {
   }
 }
 
+/// Una riga della carta dell'account: cosa si cambia, il valore di adesso e la freccia.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({required this.label, required this.value, required this.onTap});
+
+  final String label, value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: c.divider))),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Text(label, style: c.text(TextScale.base, weight: FontWeight.w500, color: c.textStrong)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: c.text(TextScale.sm, color: c.caption)),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, size: 20, color: c.caption),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AccountSection extends ConsumerWidget {
   const _AccountSection();
 
@@ -371,20 +406,30 @@ class _AccountSection extends ConsumerWidget {
         const SectionTitle('Account'),
         const SizedBox(height: 12),
         CasaCard(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const IconTile(icon: Icons.person_outline_rounded, active: true),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
                   children: [
-                    Text(name ?? 'Collegato come', style: c.text(TextScale.base, weight: FontWeight.w500, color: c.textStrong)),
-                    Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.textMuted)),
+                    const IconTile(icon: Icons.person_outline_rounded, active: true),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name ?? 'Collegato come', style: c.text(TextScale.base, weight: FontWeight.w500, color: c.textStrong)),
+                          Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.textMuted)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
+              _AccountRow(label: 'Cambia nome', value: name ?? 'Nessun nome', onTap: () => openNameSheet(context)),
+              _AccountRow(label: 'Cambia password', value: '••••••••', onTap: () => openPasswordSheet(context)),
             ],
           ),
         ),
@@ -398,7 +443,7 @@ class _AccountSection extends ConsumerWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          'Gli account si creano e si cambiano sul Raspberry, con utenti.py.',
+          'Nome e password si cambiano qui. Gli account nuovi si creano sul Raspberry, con utenti.py.',
           textAlign: TextAlign.center,
           style: c.text(TextScale.xs, color: c.textMuted),
         ),
