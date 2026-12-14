@@ -1,0 +1,19 @@
+# Copie locali di prima delle modifiche: restano sul PC
+backup/
+
+# Dipendenze, che si rifanno con pnpm install, pip install e flutter pub get
+# (build e .dart_tool dell'app sono già in casa_app/.gitignore)
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Le impostazioni con le password stanno solo sul Raspberry
+.env
+
+# Cartelle di lavoro di Claude Code. Anche launch.json (le prove nel browser) resta solo sul PC:
+# ha i percorsi di questo computer e il repository è pubblico
+.claude/
+
+# Skill di terzi scaricate insieme al design: non fanno parte del progetto
+design/claude-skills.tgz

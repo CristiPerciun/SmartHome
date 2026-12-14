@@ -1,0 +1,152 @@
+# SmartHome
+
+La casa su tre piani in digitale:
+
+- **Casa su tre piani 3D**: il modello 3D interattivo della casa, con le misure in rosso della pianta, le stanze cliccabili e gli arredi.
+- **Casa**: l'app per accendere e spegnere le luci Shelly dal telefono, in casa e fuori casa. È fatta di due parti:
+  - `casa_app`, qui: l'app Flutter, una web app che si installa come un'app;
+  - il server `casa-server`, che gira sul Raspberry Pi. Dal 14/12/2026 sta nel repository **sv_home**, cartella `smart-home-sv`, insieme agli altri servizi del Raspberry. È privato: sul PC sta in `WorkSpace\sv_home\smart-home-sv`, accanto a questa cartella, e il suo README spiega installazione, account, impostazioni, API e problemi comuni.
+
+Questo repository invece è pubblico, quindi qui non ci sono password, chiavi, né dominio, indirizzo e utente del Raspberry: dove servono trovi `<il-tuo-dominio>`, `<utente>` e `<ip-del-raspberry>`, e i valori veri sono nel README di sv_home.
+
+**Versione di prova**, con una casa finta: https://cristiperciun.github.io/SmartHome/ (si entra con qualsiasi email e password).
+
+Per partire:
+
+1. il server: la prima installazione di sv_home sul Raspberry, dalla rete di casa (README di sv_home, «Prima installazione»);
+2. l'app:
+   ```powershell
+   cd casa_app
+   flutter pub get
+   flutter test
+   flutter build web --release --base-href /casa/
+   scp -r build/web <utente>@<ip-del-raspberry>:sv_home/smart-home-sv/
+   ```
+
+## Come funziona
+
+```
+ Telefono, tablet o PC (app Casa)
+        │  https://<il-tuo-dominio>/casa/        login con gli account di casa
+        ▼
+ Router ──── HTTPS ────▶ Raspberry Pi 3, ~/sv_home
+                          nginx
+                          ├─ /casa/ → casa-server (127.0.0.1:8090)     sv_home/smart-home-sv
+                          └─ /      → garmin-sync (8080)                sv_home/garmin-sync-server
+                                │
+                                │  API locali delle Shelly, sulla rete di casa
+                                ▼
+                          Shelly 1 / Plus / Pro / Dimmer / 2.5 …
+```
+
+- **Dove sta l'app.** È una pagina web servita dal Raspberry stesso: niente store. Si apre dal browser e si aggiunge alla schermata Home.
+- **Chi può entrare.** Solo gli account creati sul Raspberry: niente Firebase né altri servizi esterni. Come si creano è spiegato nel README di smart-home-sv, «Account».
+- **Come parla con le Shelly.** casa-server usa le loro API locali sulla rete di casa, senza cloud. Trova da solo le Shelly ogni 30 minuti e ne legge lo stato ogni 5 secondi.
+- **Le stanze.** Sono quelle del modello 3D, con gli stessi nomi e codici (`cucina`, `camera-retro`, …), più Scala e Giardino.
+- **La grafica.** È la proposta 6, «Sistem», fatta col tuo design system: neutri caldi, verde muschio per quello che è acceso, Schibsted Grotesk per i titoli, IBM Plex Sans per il testo, IBM Plex Mono per i numeri. È in `design/Proposte grafiche app SmartHome - 6 · Sistem — dal tuo design system.html`. Rispetto alla proposta l'app ha in più la casa 3D, e per ora non ha cancello, citofono, TV, Alexa, scene, automazioni né tonalità della luce: casa-server ancora non li comanda. Sul telefono la Casa segue la bozza «A · Orizzonte» (canvas «Casa sul telefono — tre bozze», https://claude.ai/artifact/B9C9oyhdS6FDm7NHPjwmR7), con carte di stato e di azione come nelle app delle auto. Le tapparelle non ci sono: non sono automatizzate.
+
+## Cartelle
+
+```
+SmartHome/
+├─ README.md
+├─ Casa su tre piani 3D/        modello 3D: apri "Casa su tre piani.html"
+├─ casa_app/                    app Flutter "Casa"
+│  ├─ lib/                      tema Sistem (theme.dart) e schermate: accesso, Casa, «Regola», Impostazioni
+│  ├─ web/                      pagina, icone, manifest e casa3d.js (la casa 3D)
+│  └─ test/                     test con le risposte vere del server
+└─ design/                      design dell'app e sorgente della casa 3D: vedi design/log_todo.md
+
+sv_home/smart-home-sv/          il server, in un altro repository: vedi il suo README
+```
+
+## Prima installazione
+
+Ti servono:
+
+- il Raspberry acceso, con sv_home installato (vedi il README di sv_home, «Prima installazione»);
+- sul PC, Flutter (lo stesso di FitAI);
+- i comandi `ssh` e `scp`, già presenti in Windows 10 e 11.
+
+Tutti i comandi qui sotto vanno nel PowerShell del PC, dalla cartella SmartHome.
+
+### 1. Server sul Raspberry
+
+Si installa con sv_home, insieme a garmin: segui il README di sv_home, «Prima installazione». Lo script ti chiede anche **email, nome e password di chi può comandare le luci**, un account a testa.
+
+Alla fine, per controllare:
+
+- `https://<il-tuo-dominio>/casa/api/health` deve rispondere `{"status":"ok",…}`;
+- `https://<il-tuo-dominio>/casa/` mostra «casa-server è acceso» finché non copi l'app.
+
+### 2. App
+
+```powershell
+cd casa_app
+flutter pub get
+flutter test
+flutter build web --release --base-href /casa/
+scp -r build/web <utente>@<ip-del-raspberry>:sv_home/smart-home-sv/
+```
+
+`flutter test` è facoltativo: controlla che l'app si compili e che legga bene le risposte del server. Non serve riavviare nulla: basta ricaricare la pagina per vedere l'app nuova.
+
+### 3. Primo uso
+
+1. Apri `https://<il-tuo-dominio>/casa/` ed entra con l'email e la password scelte durante l'installazione. Il telefono resta collegato: la password non la chiede più, finché non esci.
+2. Tocca **Impostazioni**, l'ingranaggio in alto a destra. Trovi tutte le Shelly che il server ha visto: tocca ogni uscita, scegli la stanza sul modello 3D e, se vuoi, cambiale nome.
+3. Torna a **Casa** con la freccia in alto. Dall'alto trovi:
+   - «Casa» con la data, il pulsante del tema (sole o luna) e l'ingranaggio di Impostazioni;
+   - la casa 3D, con le finestre accese: toccandone una si apre la scheda del suo piano;
+   - due carte di stato: **Stato** («Tutto bene», o quali Shelly non rispondono) e **Luci accese** (dove, e quante su quelle delle stanze);
+   - due carte di azione: **Esco di casa**, che spegne tutte le luci delle stanze, ed **Entro in casa**, che accende le luci che scegli tu. Al primo tocco si apre l'elenco da spuntare; per cambiarle tieni premuta la carta, o vai in Impostazioni, «Entro in casa». La scelta resta su quel telefono;
+   - **Luci**: le schede dei piani (Tutte, Terra, Primo, Secondo e, se c'è qualcosa in giardino, Fuori) e le luci con l'interruttore.
+
+   Toccando la riga di un dimmer si apre **Regola**: il numero grande, il cursore e le scelte rapide (25%, 50%, 75%, 100%). Da lì si cambiano anche nome e stanza.
+
+Per averla sul telefono come un'app:
+
+- Android con Chrome: menu ⋮ → **Installa app** (o «Aggiungi a schermata Home»);
+- iPhone con Safari: Condividi → **Aggiungi alla schermata Home**. Se l'avevi già aggiunta prima del 14 dicembre, toglila e rimettila: iOS legge i colori della barra in alto quando la aggiungi. Da lì la striscia dietro l'orologio ha il colore del tema e la Casa finisce sopra l'indicatore Home.
+
+Il videocitofono BTicino (Classe 300EOS) ha un sistema chiuso e non può aprirla; un tablet appeso al muro sì. Su uno schermo largo almeno 900 punti, come un tablet in orizzontale o il PC, la casa intera a piani tagliati sta a sinistra (si tocca una stanza qualsiasi) e il resto a destra. Il tema segue quello del telefono; il pulsante in alto passa al chiaro o allo scuro e in Impostazioni, «Aspetto», si torna ad «Automatico». La scelta resta su quel telefono o tablet.
+
+## Aggiornare
+
+- **Server**: commit e `git push` in sv_home. Entro 3 minuti il Raspberry si aggiorna da solo, anche da fuori casa. Non tocca `.env`, le stanze, gli account né l'app.
+- **App**: rifai `flutter build web --release --base-href /casa/` e lo `scp` di `build/web` in `sv_home/smart-home-sv/`, nella cartella home del Raspberry.
+
+## Il server
+
+Account, impostazioni, comandi sul Raspberry, problemi comuni, modelli di Shelly e API di casa-server sono nel README di smart-home-sv, in sv_home.
+
+## Sviluppo
+
+- **Test del server, JSON dei test dell'app e casa-server di prova sul PC**: vedi il README di smart-home-sv, «Sviluppo». Gli strumenti del server trovano da soli questa cartella casa_app, accanto a sv_home in WorkSpace.
+- **Se cambi il formato delle API**, rigenera i JSON dei test dell'app dalla cartella del server, poi lancia `flutter test` qui:
+  ```powershell
+  cd ..\sv_home\smart-home-sv
+  .venv\Scripts\python tools\make_app_fixtures.py
+  ```
+- **Per provare l'app sul PC contro il server vero**:
+  1. metti `CASA_DEV_CORS=1` nel `.env` del server e riavvia il servizio;
+  2. lancia `flutter run -d chrome --dart-define=CASA_API=https://<il-tuo-dominio>/casa/api/`.
+- **Per provare l'app vera sul PC, login compreso**, c'è un casa-server di prova con le Shelly simulate e un account di prova (è scritto in `tools/dev_server.py` del server, e vive solo in una cartella temporanea):
+  ```powershell
+  cd casa_app
+  flutter build web --release --base-href /casa/
+  cd ..\..\sv_home\smart-home-sv
+  .venv\Scripts\python tools\dev_server.py
+  ```
+  Poi apri http://localhost:8767/casa/. In Claude Code è il lancio «casa-server-prova».
+- **Per provare l'app senza Raspberry e senza login** c'è la versione di prova `lib/main_demo.dart`: accetta qualsiasi email e password (il saluto prende il nome dall'email) e ha una casa in memoria con 9 Shelly (il Portico non risponde). Nella cartella casa_app:
+  ```powershell
+  flutter build web -t lib/main_demo.dart -o build/demo
+  python -m http.server 8766 --directory build/demo
+  ```
+  Poi apri http://localhost:8766. In Claude Code lo stesso server è il lancio «casa-app-prova».
+- **La casa 3D** è `casa_app/web/casa3d.js`, compilato da `design/casa3d/src/embed.js` con three.js dentro. Dopo una modifica ricompilalo come spiegato in `design/log_todo.md` e copia `design/casa3d/dist/casa3d.js` in `casa_app/web/`.
+
+## Prossimi passi
+
+- Il termostato, quando ne confermiamo marca e modello.

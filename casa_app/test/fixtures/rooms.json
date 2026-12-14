@@ -1,0 +1,74 @@
+{
+ "rooms": [
+  {
+   "id": "autorimessa",
+   "name": "Autorimessa",
+   "floor": "Piano terra"
+  },
+  {
+   "id": "bagno-pt",
+   "name": "Bagno",
+   "floor": "Piano terra"
+  },
+  {
+   "id": "cantina",
+   "name": "Cantina",
+   "floor": "Piano terra"
+  },
+  {
+   "id": "scala",
+   "name": "Scala",
+   "floor": "Piano terra"
+  },
+  {
+   "id": "cucina",
+   "name": "Cucina",
+   "floor": "Primo piano"
+  },
+  {
+   "id": "soggiorno",
+   "name": "Soggiorno",
+   "floor": "Primo piano"
+  },
+  {
+   "id": "portico",
+   "name": "Portico",
+   "floor": "Primo piano"
+  },
+  {
+   "id": "camera-fronte",
+   "name": "Camera sul fronte",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "bagno-p2",
+   "name": "Bagno",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "disimpegno",
+   "name": "Disimpegno",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "camera-retro",
+   "name": "Camera sul retro",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "cabina-armadio",
+   "name": "Cabina armadio",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "terrazzo",
+   "name": "Terrazzo",
+   "floor": "Secondo piano"
+  },
+  {
+   "id": "giardino",
+   "name": "Giardino",
+   "floor": "Esterno"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+name: casa_app
+description: "Casa: le luci di casa (Shelly) dal telefono, anche fuori casa. Web app servita da casa-server sul Raspberry."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  flutter_riverpod: ^3.5.0
+  google_fonts: ^9.0.0
+  web: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

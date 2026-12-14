@@ -1,0 +1,140 @@
+// Pezzi comuni dei test: un casa-server finto che risponde con le risposte vere di
+// test/fixtures (generate dal server) e un accesso finto al posto di quello del server.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:casa_app/api.dart';
+import 'package:casa_app/state/auth.dart';
+import 'package:casa_app/state/home.dart';
+import 'package:casa_app/state/session_store.dart';
+import 'package:casa_app/state/settings.dart';
+import 'package:casa_app/state/view.dart';
+import 'package:casa_app/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+Object fixture(String name) => jsonDecode(File('test/fixtures/$name').readAsStringSync()) as Object;
+
+http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+
+class FakeServer {
+  FakeServer({this.down = false});
+
+  /// Il server non risponde: 502 da nginx, come quando casa-server è spento.
+  bool down;
+
+  /// Se non è null, i comandi alle uscite rispondono con questo errore.
+  int? commandError;
+
+  /// La sessione è stata chiusa sul Raspberry (scaduta, password cambiata, «scollega»): 401.
+  bool sessionClosed = false;
+
+  /// «METODO percorso» di ogni richiesta, nell'ordine.
+  final calls = <String>[];
+
+  /// Il corpo JSON dell'ultima richiesta per «METODO percorso».
+  final bodies = <String, Object?>{};
+
+  CasaApi api() => CasaApi(
+        base: Uri.parse('https://casa.test/casa/api/'),
+        token: () async => 'token-di-prova',
+        client: MockClient(_handle),
+      );
+
+  Future<http.Response> _handle(http.Request r) async {
+    final path = r.url.path.replaceFirst('/casa/api/', '');
+    final call = '${r.method} $path';
+    calls.add(call);
+    if (r.body.isNotEmpty) bodies[call] = jsonDecode(r.body);
+    if (down) return http.Response('<html>502 Bad Gateway</html>', 502);
+    if (sessionClosed) return jsonResponse({'detail': 'Sessione scaduta o chiusa: entra di nuovo'}, 401);
+    final devices = (fixture('devices.json') as Map<String, dynamic>)['devices'];
+    switch (call) {
+      case 'GET rooms':
+        return jsonResponse(fixture('rooms.json'));
+      case 'GET devices':
+        return jsonResponse(fixture('devices.json'));
+      case 'POST scenes/all-off':
+        return jsonResponse({'turned_off': 2, 'failed': 0, 'devices': devices});
+      case 'POST discover':
+        return jsonResponse({'found': 5, 'devices': devices});
+    }
+    if (r.method == 'POST' && path.startsWith('devices/')) {
+      final error = commandError;
+      if (error != null) return jsonResponse(fixture('error_shelly_offline.json'), error);
+      if (path == 'devices/c4dd57000002/channels/1') return jsonResponse(fixture('command_faretti_off.json'));
+      final id = path.split('/')[1];
+      return jsonResponse({'device': (devices as List<dynamic>).firstWhere((d) => (d as Map)['id'] == id)});
+    }
+    if (r.method == 'PATCH' && path.startsWith('devices/')) return jsonResponse({'ok': true});
+    return jsonResponse({'detail': 'Not Found'}, 404);
+  }
+}
+
+/// Un account solo: la password giusta è «giusta». [name] è il nome del saluto; [freshName], se c'è,
+/// quello che il server darebbe rileggendolo (cambiato con utenti.py).
+class FakeAuth implements AuthService {
+  FakeAuth({String? user = 'utente-di-prova', this.name, this.freshName}) : _user = user;
+
+  String? _user;
+  String? name;
+  String? freshName;
+  final _changes = StreamController<String?>.broadcast();
+
+  @override
+  String? get userName => _user == null ? null : name;
+
+  @override
+  Future<String?> refreshName() async {
+    if (freshName != null) name = freshName;
+    return userName;
+  }
+
+  @override
+  Stream<String?> userIds() async* {
+    yield _user;
+    yield* _changes.stream;
+  }
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    if (password != 'giusta') throw const AuthFailure('Email o password non corrette');
+    _user = email;
+    _changes.add(email);
+  }
+
+  @override
+  Future<void> signOut() async {
+    _user = null;
+    _changes.add(null);
+  }
+
+  @override
+  Future<String?> token() async => _user == null ? null : 'token-di-prova';
+}
+
+/// Il giorno dei test: lunedì 14 dicembre 2026, alle 10.
+DateTime testNow() => DateTime(2026, 12, 14, 10);
+
+/// Il server e l'accesso finti, preferenze in memoria, l'orologio fermo e niente aggiornamento ogni 4 secondi.
+List<Override> fakes(FakeServer server, {AuthService? auth, PrefsStore? prefs}) => [
+      authServiceProvider.overrideWithValue(auth ?? FakeAuth()),
+      apiProvider.overrideWithValue(server.api()),
+      pollIntervalProvider.overrideWithValue(null),
+      prefsStoreProvider.overrideWithValue(prefs ?? MemoryPrefsStore()),
+      clockProvider.overrideWithValue(testNow),
+    ];
+
+/// Una schermata con il tema chiaro dell'app e il carattere di sistema.
+Widget app(FakeServer server, Widget home, {AuthService? auth, PrefsStore? prefs}) => ProviderScope(
+      overrides: fakes(server, auth: auth, prefs: prefs),
+      child: MaterialApp(theme: casaTheme(Casa.light()), home: home),
+    );

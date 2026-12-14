@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Casa 3D a tutta pagina</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<script src="casa3d.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#f6f4f0}
+canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<!-- Una sola casa a tutta pagina. Gli attributi vengono dall'indirizzo, per esempio:
+     vista.html?view=out&lit=soggiorno:1,camera-retro:0.62
+     vista.html?view=all&dark=true&bg=%23131517&lit=soggiorno:1,autorimessa:1 -->
+<canvas id="v" data-casa3d="1"></canvas>
+<script>
+const q = new URLSearchParams(location.search);
+const v = document.getElementById('v');
+for (const [k, val] of q) v.dataset[k] = val;
+if (q.get('bg')) document.body.style.background = q.get('bg');
+</script>
+</body>
+</html>

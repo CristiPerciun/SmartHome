@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Casa sul tablet a muro, di sera</title>
+<script src="./support.js"></script>
+<script src="/_blob/0ebeaadf7905637eea971f3bc0e1d4cd"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#131517}
+</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; display: flex; flex-direction: column; background: #131517; color: #ecebe7; font-family: Barlow, system-ui, sans-serif">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 28px 36px 8px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 40px; line-height: 46px; font-weight: 700; letter-spacing: -0.01em">Casa</h1>
+      <p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 17px; line-height: 22px; color: #a4a7ac">
+        <span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 5px; flex: none; background: {{dot}}"></span>
+        <span>{{statusText}} · Shelly 4 su 5</span>
+      </p>
+    </div>
+    <button type="button" onClick="{{allOff}}" disabled="{{noneOn}}" style="height: 52px; padding: 0 22px 0 18px; border: 0; border-radius: 26px; background: #ecebe7; color: #131517; font-family: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; opacity: {{offOpacity}}">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v7"/><path d="M7.05 7.05a7 7 0 1 0 9.9 0"/></svg>
+      Spegni tutto
+    </button>
+  </header>
+  <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 24px; padding: 8px 36px 32px">
+    <div style="position: relative; flex: 999 1 560px; min-width: 0; height: 640px">
+      <canvas data-casa3d="1" data-view="all" data-dark="true" data-select="{{sel}}" data-lit="{{lit}}" data-bg="#131517" data-rooms="autorimessa,cucina,soggiorno,camera-retro" onClick="{{pick3d}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas>
+      <p style="position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; font-size: 15px; line-height: 20px; color: #a4a7ac; pointer-events: none">Tocca una stanza per vederne le luci</p>
+    </div>
+    <div style="flex: 1 1 380px; max-width: 440px; min-width: 0; height: 640px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px">
+      <sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}">
+        <button type="button" onClick="{{back}}" style="align-self: flex-start; height: 44px; margin: 0 0 -6px -10px; padding: 0 14px 0 6px; border: 0; border-radius: 22px; background: transparent; color: #ecebe7; font-family: inherit; font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 2px; cursor: pointer">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          Tutte le stanze
+        </button>
+      </sc-if>
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+        <section style="display: flex; flex-direction: column; gap: 10px">
+          <sc-if value="{{g.hasName}}" hint-placeholder-val="{{ true }}">
+            <h2 style="margin: 0; font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #a4a7ac">{{g.name}}</h2>
+          </sc-if>
+          <sc-for list="{{g.rooms}}" as="r" hint-placeholder-count="2">
+            <article style="background: #1c1f22; border: 1px solid #2b2e32; border-radius: 20px; overflow: hidden">
+              <sc-if value="{{r.canOpen}}" hint-placeholder-val="{{ true }}">
+                <button type="button" onClick="{{r.open}}" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 15px 14px 13px 18px; border: 0; background: transparent; text-align: left; font-family: inherit; color: #ecebe7; cursor: pointer">
+                  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                    <span style="font-size: 20px; line-height: 24px; font-weight: 600">{{r.name}}</span>
+                    <span style="font-size: 15px; line-height: 20px; color: {{r.subFg}}">{{r.sub}}</span>
+                  </span>
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a4a7ac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </sc-if>
+              <sc-if value="{{r.isOpen}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 2px; padding: 18px 18px 14px">
+                  <h2 style="margin: 0; font-size: 28px; line-height: 32px; font-weight: 700">{{r.name}}</h2>
+                  <p style="margin: 0; font-size: 15px; line-height: 20px; color: {{r.subFg}}">{{r.floorSub}}</p>
+                </div>
+              </sc-if>
+              <sc-for list="{{r.lights}}" as="l" hint-placeholder-count="2">
+                <div style="border-top: 1px solid #2b2e32">
+                  <div style="display: flex; align-items: center; gap: 14px; min-height: 68px; box-sizing: border-box; padding: 10px 10px 10px 18px">
+                    <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 13px; flex: none; display: flex; align-items: center; justify-content: center; background: {{l.chipBg}}; color: {{l.chipFg}}">
+                      <sc-if value="{{l.isLight}}" hint-placeholder-val="{{ true }}">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></svg>
+                      </sc-if>
+                      <sc-if value="{{l.isCover}}" hint-placeholder-val="{{ false }}">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16"/><path d="M5.5 4v11h13V4"/><path d="M5.5 8h13M5.5 11.5h13"/><path d="M12 15v3.5"/><circle cx="12" cy="20" r="1"/></svg>
+                      </sc-if>
+                    </span>
+                    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                      <span style="font-size: 18px; line-height: 22px; font-weight: 600">{{l.label}}</span>
+                      <span style="font-size: 15px; line-height: 20px; color: {{l.subFg}}">{{l.sub}}</span>
+                    </div>
+                    <sc-if value="{{l.isLight}}" hint-placeholder-val="{{ true }}">
+                      <button type="button" onClick="{{l.toggle}}" aria-pressed="{{l.on}}" aria-label="{{l.label}}" style="width: 68px; height: 48px; flex: none; border: 0; padding: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer">
+                        <span aria-hidden="true" style="width: 58px; height: 34px; box-sizing: border-box; padding: 3px; border-radius: 17px; display: flex; align-items: center; background: {{l.track}}; justify-content: {{l.knob}}">
+                          <span style="width: 28px; height: 28px; border-radius: 14px; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4)"></span>
+                        </span>
+                      </button>
+                    </sc-if>
+                    <sc-if value="{{l.isCover}}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; gap: 8px; flex: none">
+                        <button type="button" onClick="{{l.up}}" aria-label="Alza {{l.label}}" style="width: 48px; height: 48px; border-radius: 14px; border: 1px solid #3a3e43; background: {{l.upBg}}; color: #ecebe7; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14l6-6 6 6"/></svg></button>
+                        <button type="button" onClick="{{l.stop}}" aria-label="Ferma {{l.label}}" style="width: 48px; height: 48px; border-radius: 14px; border: 1px solid #3a3e43; background: #1c1f22; color: #ecebe7; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7.5" y="7.5" width="9" height="9" rx="1.5"/></svg></button>
+                        <button type="button" onClick="{{l.down}}" aria-label="Abbassa {{l.label}}" style="width: 48px; height: 48px; border-radius: 14px; border: 1px solid #3a3e43; background: {{l.downBg}}; color: #ecebe7; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10l6 6 6-6"/></svg></button>
+                      </div>
+                    </sc-if>
+                  </div>
+                  <sc-if value="{{l.isDimmer}}" hint-placeholder-val="{{ false }}">
+                    <div style="position: relative; height: 44px; margin: -6px 26px 8px 72px">
+                      <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 3px; background: #33373c"></div>
+                      <div aria-hidden="true" style="position: absolute; left: 0; top: 19px; height: 6px; border-radius: 3px; width: {{l.pct}}; background: {{l.fill}}"></div>
+                      <div aria-hidden="true" style="position: absolute; top: 10px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); left: calc({{l.pct}} - 12px)"></div>
+                      <input type="range" min="1" max="100" value="{{l.brightness}}" onChange="{{l.setBright}}" aria-label="Luminosità di {{l.label}}" style="position: absolute; left: -12px; top: 0; width: calc(100% + 24px); height: 100%; margin: 0; opacity: 0; cursor: pointer">
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+              <sc-if value="{{r.empty}}" hint-placeholder-val="{{ false }}">
+                <p style="margin: 0; padding: 14px 18px 18px; border-top: 1px solid #2b2e32; font-size: 16px; line-height: 22px; color: #a4a7ac">Nessuna luce in questa stanza. Si collegano dal telefono, in Shelly e stanze.</p>
+              </sc-if>
+            </article>
+          </sc-for>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  rooms() {
+    return {
+      autorimessa: ['Autorimessa', 0], 'bagno-pt': ['Bagno', 0], cantina: ['Cantina', 0], scala: ['Scala', 0],
+      cucina: ['Cucina', 1], soggiorno: ['Soggiorno', 1], portico: ['Portico', 1],
+      'camera-fronte': ['Camera sul fronte', 2], 'bagno-p2': ['Bagno', 2], disimpegno: ['Disimpegno', 2],
+      'camera-retro': ['Camera sul retro', 2], 'cabina-armadio': ['Cabina armadio', 2], terrazzo: ['Terrazzo', 2],
+      giardino: ['Giardino', 3]
+    };
+  }
+  seed() {
+    return [
+      { id: 'garage', room: 'autorimessa', label: 'Luce garage', kind: 'switch', on: true, watts: 0 },
+      { id: 'tapparella', room: 'cucina', label: 'Tapparella', kind: 'cover', position: 0, moving: 0 },
+      { id: 'lampadario', room: 'soggiorno', label: 'Lampadario', kind: 'switch', on: false, watts: 0 },
+      { id: 'faretti', room: 'soggiorno', label: 'Faretti', kind: 'switch', on: true, watts: 42 },
+      { id: 'lampada', room: 'camera-retro', label: 'Lampada', kind: 'dimmer', on: true, brightness: 60 }
+    ];
+  }
+  st() {
+    return Object.assign({ sel: '', lights: this.seed() }, this.state || {});
+  }
+  patch(id, ch) {
+    this.setState({ lights: this.st().lights.map((l) => (l.id === id ? Object.assign({}, l, ch) : l)) });
+  }
+  move(id, dir) {
+    clearInterval(this.timer);
+    this.patch(id, { moving: dir });
+    if (!dir) return;
+    this.timer = setInterval(() => {
+      const l = this.st().lights.find((x) => x.id === id);
+      const p = Math.max(0, Math.min(100, l.position + dir * 5));
+      const end = p === 0 || p === 100;
+      if (end) clearInterval(this.timer);
+      this.patch(id, { position: p, moving: end ? 0 : dir });
+    }, 180);
+  }
+  componentWillUnmount() { clearInterval(this.timer); }
+  renderVals() {
+    const s = this.st(), R = this.rooms();
+    const FL = ['Piano terra', 'Primo piano', 'Secondo piano', 'Esterno'];
+    const AMBER = '#f2c26b', GREY = '#a4a7ac', HI = '#3a3324';
+    const isOn = (l) => l.kind !== 'cover' && l.on;
+    const onCount = s.lights.filter(isOn).length;
+    const level = {};
+    for (const l of s.lights) if (isOn(l)) level[l.room] = Math.max(level[l.room] || 0, l.kind === 'dimmer' ? l.brightness / 100 : 1);
+    const sel = R[s.sel] ? s.sel : '';
+    const light = (l) => {
+      const on = isOn(l), cover = l.kind === 'cover';
+      let sub;
+      if (cover) sub = l.moving > 0 ? 'Si alza · ' + l.position + '%' : l.moving < 0 ? 'Si abbassa · ' + l.position + '%' : l.position >= 100 ? 'Aperta' : l.position <= 0 ? 'Chiusa' : 'Ferma al ' + l.position + '%';
+      else if (l.kind === 'dimmer') sub = on ? 'Accesa al ' + l.brightness + '%' : 'Spenta';
+      else sub = on ? (l.watts ? 'Accesa · ' + l.watts + ' W' : 'Accesa') : 'Spenta';
+      const active = on || (cover && l.moving);
+      return {
+        label: l.label, sub, on: !!on, isCover: cover, isLight: !cover, isDimmer: l.kind === 'dimmer',
+        chipBg: active ? HI : '#26292d', chipFg: active ? AMBER : GREY, subFg: on ? AMBER : GREY,
+        track: on ? '#f0b453' : '#3a3e43', knob: on ? 'flex-end' : 'flex-start',
+        toggle: () => this.patch(l.id, { on: !l.on }),
+        brightness: l.brightness || 1, pct: (l.brightness || 0) + '%', fill: on ? '#f0b453' : '#5d6167',
+        setBright: (e) => this.patch(l.id, { brightness: Number(e.target.value), on: true }),
+        up: () => this.move(l.id, 1), stop: () => this.move(l.id, 0), down: () => this.move(l.id, -1),
+        upBg: l.moving > 0 ? HI : '#1c1f22', downBg: l.moving < 0 ? HI : '#1c1f22'
+      };
+    };
+    const card = (id, canOpen) => {
+      const ls = s.lights.filter((l) => l.room === id);
+      const lamps = ls.filter((l) => l.kind !== 'cover');
+      const on = lamps.filter(isOn).length;
+      const cover = ls.find((l) => l.kind === 'cover');
+      const sub = on ? (on === 1 ? '1 luce accesa' : on + ' luci accese') : lamps.length ? 'Luci spente' : cover ? (cover.position <= 0 ? 'Tapparella chiusa' : 'Tapparella al ' + cover.position + '%') : 'Nessuna luce';
+      return {
+        name: R[id][0], sub, floorSub: FL[R[id][1]] + ' · ' + sub, subFg: on ? AMBER : GREY,
+        canOpen, isOpen: !canOpen, empty: !ls.length, lights: ls.map(light),
+        open: () => this.setState({ sel: id })
+      };
+    };
+    const groups = sel
+      ? [{ hasName: false, name: '', rooms: [card(sel, false)] }]
+      : [0, 1, 2].map((f) => ({
+          hasName: true, name: FL[f],
+          rooms: Object.keys(R).filter((id) => R[id][1] === f && s.lights.some((l) => l.room === id)).map((id) => card(id, true))
+        })).filter((g) => g.rooms.length);
+    return {
+      statusText: onCount ? (onCount === 1 ? '1 luce accesa' : onCount + ' luci accese') : 'Nessuna luce accesa',
+      dot: onCount ? '#f0b453' : '#5d6167', noneOn: !onCount, offOpacity: onCount ? 1 : 0.4,
+      allOff: () => this.setState({ lights: s.lights.map((l) => (l.kind !== 'cover' && l.room ? Object.assign({}, l, { on: false }) : l)) }),
+      sel, hasSel: !!sel, groups,
+      lit: Object.keys(level).map((k) => k + ':' + level[k]).join(','),
+      pick3d: (e) => {
+        const id = e && ((e.nativeEvent && e.nativeEvent.casaRoom) || e.casaRoom);
+        if (id && R[id]) this.setState({ sel: id });
+      },
+      back: () => this.setState({ sel: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// L'app è servita da casa-server su `https://<dominio>/casa/` e le API sono in `/casa/api/`,
+/// quindi l'indirizzo si ricava dalla pagina stessa. Per provarla con `flutter run`:
+/// `flutter run -d chrome --dart-define=CASA_API=https://<dominio>/casa/api/`
+/// (e CASA_DEV_CORS=1 nel .env del server).
+const String _apiFromBuild = String.fromEnvironment('CASA_API');
+
+Uri defaultApiBase() {
+  if (_apiFromBuild.isNotEmpty) {
+    return Uri.parse(_apiFromBuild.endsWith('/') ? _apiFromBuild : '$_apiFromBuild/');
+  }
+  return Uri.base.resolve('api/');
+}
+
+class ApiException implements Exception {
+  ApiException(this.message, {this.status = 0});
+
+  final String message;
+  final int status;
+
+  /// Accesso da rifare: sessione scaduta o chiusa (401), o rifiutato (403).
+  bool get isAuth => status == 401 || status == 403;
+
+  @override
+  String toString() => message;
+}
+
+class DiscoverResult {
+  const DiscoverResult(this.found, this.devices);
+
+  final int found;
+  final List<Device> devices;
+}
+
+class AllOffResult {
+  const AllOffResult(this.turnedOff, this.failed, this.devices);
+
+  final int turnedOff;
+  final int failed;
+  final List<Device> devices;
+}
+
+class CasaApi {
+  /// [token] dà il token della sessione, quello che casa-server ha dato al login:
+  /// il server lo controlla a ogni richiesta.
+  CasaApi({Uri? base, http.Client? client, required Future<String?> Function() token})
+      : base = base ?? defaultApiBase(),
+        _client = client ?? http.Client(),
+        _token = token;
+
+  final Uri base;
+  final http.Client _client;
+  final Future<String?> Function() _token;
+
+  Future<List<Room>> rooms() async {
+    final data = await _send('GET', 'rooms');
+    return [
+      for (final r in (data['rooms'] as List<dynamic>?) ?? const <dynamic>[]) Room.fromJson(r as Map<String, dynamic>),
+    ];
+  }
+
+  Future<List<Device>> devices() async {
+    final data = await _send('GET', 'devices');
+    return devicesFromJson(data['devices']);
+  }
+
+  /// Fa cercare subito le Shelly sulla rete di casa (il server lo fa anche da solo ogni 30 minuti).
+  Future<DiscoverResult> discover() async {
+    final data = await _send('POST', 'discover');
+    return DiscoverResult((data['found'] as num?)?.toInt() ?? 0, devicesFromJson(data['devices']));
+  }
+
+  /// body: {'on': true|false}, {'brightness': 1-100}, {'action': 'open'|'close'|'stop'} o {'position': 0-100}.
+  Future<Device> command(String deviceId, int channelId, Map<String, dynamic> body) async {
+    final data = await _send('POST', 'devices/$deviceId/channels/$channelId', body);
+    return Device.fromJson(data['device'] as Map<String, dynamic>);
+  }
+
+  /// Stanza (null = nessuna) e nome dell'uscita; un nome vuoto torna a quello della Shelly.
+  Future<void> assign(String deviceId, int channelId, {required String? room, required String label}) async {
+    await _send('PATCH', 'devices/$deviceId/channels/$channelId', {'room': room ?? '', 'label': label});
+  }
+
+  /// Spegne le luci accese che sono collegate a una stanza.
+  Future<AllOffResult> allOff() async {
+    final data = await _send('POST', 'scenes/all-off');
+    return AllOffResult(
+      (data['turned_off'] as num?)?.toInt() ?? 0,
+      (data['failed'] as num?)?.toInt() ?? 0,
+      devicesFromJson(data['devices']),
+    );
+  }
+
+  Future<Map<String, dynamic>> _send(String method, String path, [Map<String, dynamic>? body]) async {
+    final token = await _token();
+    if (token == null) {
+      throw ApiException('Login richiesto', status: 401);
+    }
+    return sendJson(_client, method, base.resolve(path), token: token, body: body);
+  }
+}
+
+/// Una richiesta JSON a casa-server, con il token della sessione se c'è: la risposta,
+/// oppure [ApiException] con il messaggio da mostrare.
+Future<Map<String, dynamic>> sendJson(http.Client client, String method, Uri url,
+    {String? token, Map<String, dynamic>? body}) async {
+  final request = http.Request(method, url);
+  if (token != null) request.headers['Authorization'] = 'Bearer $token';
+  request.headers['Accept'] = 'application/json';
+  if (body != null) {
+    request.headers['Content-Type'] = 'application/json';
+    request.body = jsonEncode(body);
+  }
+  final response = await _exchange(client, request);
+  final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+  Object? data;
+  try {
+    data = text.isEmpty ? null : jsonDecode(text);
+  } on FormatException {
+    data = null;
+  }
+  final status = response.statusCode;
+  if (status >= 400) {
+    final detail = data is Map<String, dynamic> ? data['detail'] : null;
+    String message;
+    if (detail is String) {
+      message = detail;
+    } else if (status == 502 || status == 503 || status == 504) {
+      message = 'casa-server non risponde sul Raspberry';
+    } else if (status == 422) {
+      message = 'Richiesta non valida';
+    } else {
+      message = 'Errore del server ($status)';
+    }
+    throw ApiException(message, status: status);
+  }
+  if (data is! Map<String, dynamic>) {
+    throw ApiException('Risposta inattesa dal server');
+  }
+  return data;
+}
+
+Future<http.Response> _exchange(http.Client client, http.Request request) async {
+  try {
+    final streamed = await client.send(request).timeout(const Duration(seconds: 25));
+    return await http.Response.fromStream(streamed).timeout(const Duration(seconds: 25));
+  } catch (_) {
+    throw ApiException('Il server di casa non risponde: controlla la connessione');
+  }
+}

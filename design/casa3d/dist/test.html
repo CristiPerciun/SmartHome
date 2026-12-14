@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Prova Casa 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<script src="casa3d.js"></script>
+<style>
+body{margin:0;padding:16px;font:14px Barlow,sans-serif;background:#ddd;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.box{background:#f6f4f0;display:flex;flex-direction:column}
+.box canvas{display:block;width:100%;height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#fff}
+#log{width:100%;white-space:pre;font:12px monospace}
+</style>
+</head>
+<body>
+<div class="box" style="width:390px;height:380px"><canvas id="a" data-casa3d="1" data-fit="0.86" data-view="out" data-lit="soggiorno:1,camera-retro:0.62" data-bg="#f6f4f0" data-rooms="autorimessa,cucina,soggiorno,camera-retro,portico"></canvas></div>
+<div class="box" style="width:390px;height:380px"><canvas id="b" data-casa3d="1" data-fit="0.9" data-view="floor" data-floor="1" data-lit="soggiorno:1" data-bg="#f6f4f0"></canvas></div>
+<div class="box" style="width:390px;height:380px"><canvas id="c" data-casa3d="1" data-view="room" data-room="camera-retro" data-lit="camera-retro:0.62" data-bg="#f6f4f0"></canvas></div>
+<div class="box" style="width:820px;height:460px"><canvas id="d" data-casa3d="1" data-view="all" data-dark="true" data-lit="soggiorno:1,camera-retro:0.62,autorimessa:1" data-bg="#131517"></canvas></div>
+<div class="box" style="width:390px;height:380px"><canvas id="e" data-casa3d="1" data-view="out" data-dark="true" data-lit="soggiorno:1,camera-retro:0.62" data-bg="#131517"></canvas></div>
+<div id="host" style="width:390px;height:300px;background:#f6f4f0"></div>
+<div class="bar">
+  <button onclick="a.dataset.view='floor';a.dataset.floor='2'">a: piano 2</button>
+  <button onclick="a.dataset.view='room';a.dataset.room='soggiorno'">a: soggiorno</button>
+  <button onclick="a.dataset.view='out'">a: esterno</button>
+  <button onclick="a.dataset.lit='soggiorno:0,camera-retro:0.62'">a: spegni soggiorno</button>
+  <button onclick="a.dataset.lit='soggiorno:1,camera-retro:0.62,cucina:1'">a: accendi cucina</button>
+  <button onclick="b.dataset.select='cucina'">b: seleziona cucina</button>
+  <button onclick="document.getElementById('e').parentNode.remove()">rimuovi e</button>
+</div>
+<div id="log"></div>
+<script>
+const host = document.getElementById('host').attachShadow({ mode: 'open' });
+host.innerHTML = '<canvas data-casa3d="1" data-view="floor" data-floor="2" data-lit="camera-retro:1" data-bg="#f6f4f0" style="display:block;width:100%;height:100%"></canvas>';
+for (const c of document.querySelectorAll('canvas')) c.addEventListener('click', (ev) => { log('click ' + c.id + ' room=' + ev.casaRoom); });
+document.addEventListener('casa3d:pick', (ev) => log('pick ' + ev.detail.room));
+function log(s) { document.getElementById('log').textContent += s + '\n'; }
+setTimeout(() => log('live ' + window.Casa3D.live().length + ' frames ' + window.Casa3D.live().map((i) => i.debug.frames()).join(',')), 2500);
+</script>
+</body>
+</html>

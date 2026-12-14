@@ -1,0 +1,36 @@
+{
+ "device": {
+  "id": "c4dd57000002",
+  "ip": "192.168.1.22",
+  "gen": 2,
+  "model": "SNSW-102P16EU",
+  "name": "Soggiorno",
+  "online": true,
+  "channels": [
+   {
+    "id": 0,
+    "kind": "switch",
+    "name": "Lampadario",
+    "on": false,
+    "brightness": null,
+    "position": null,
+    "state": null,
+    "power": 0.0,
+    "label": "Lampadario",
+    "room": null
+   },
+   {
+    "id": 1,
+    "kind": "switch",
+    "name": "Faretti",
+    "on": false,
+    "brightness": null,
+    "position": null,
+    "state": null,
+    "power": 42.5,
+    "label": "Faretti",
+    "room": "soggiorno"
+   }
+  ]
+ }
+}

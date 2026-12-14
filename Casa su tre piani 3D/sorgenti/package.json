@@ -1,0 +1,16 @@
+{
+  "name": "casa-su-tre-piani",
+  "version": "1.0.0",
+  "description": "Modello 3D della casa su tre piani (three.js), con la parete attrezzata e la cabina armadio",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node test/test_data.mjs",
+    "smoke": "node test/smoke.cjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  },
+  "type": "module",
+  "private": true
+}

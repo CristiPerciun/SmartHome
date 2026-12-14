@@ -1,0 +1,191 @@
+// La casa come la mostrano la schermata Casa e il modello 3D: i piani, quanto è accesa
+// ogni stanza, la stanza mostrata, le frasi di stato, la data e il saluto. Sono funzioni
+// pure: i provider in state/ e le schermate le usano.
+import 'dart:math' as math;
+
+import 'models.dart';
+
+/// Come si legge uno stato prima ancora della parola (i colori di Sistem): acceso, attenzione,
+/// guasto, in movimento, a riposo.
+enum Mood { ok, warn, danger, info, neutral }
+
+/// Le scelte rapide della luminosità, in %.
+const brightnessPresets = [25, 50, 75, 100];
+
+/// I piani nell'ordine del modello 3D (data-floor 0, 1, 2), con i nomi di casa-server.
+const floorNames = ['Piano terra', 'Primo piano', 'Secondo piano'];
+
+/// Le etichette brevi delle schede dei piani.
+const floorTabs = ['Terra', 'Primo', 'Secondo'];
+
+/// Il piano di una stanza per il modello 3D; null per «Esterno» (il giardino).
+int? floorOf(Room room) {
+  final i = floorNames.indexOf(room.floor);
+  return i < 0 ? null : i;
+}
+
+/// Stanze di casa-server che il modello 3D non disegna: si scelgono con un pulsante.
+const roomsNotDrawn = {'scala', 'giardino'};
+
+/// Quanto è accesa ogni stanza, da 0 a 1: conta la luce più forte tra quelle accese.
+/// Le Shelly che non rispondono non contano.
+Map<String, double> roomLevels(List<Device> devices) {
+  final levels = <String, double>{};
+  for (final d in devices) {
+    if (!d.online) continue;
+    for (final c in d.channels) {
+      final room = c.room;
+      if (room == null || !c.isLight || !c.isOn) continue;
+      final level = c.isDimmer ? ((c.brightness ?? 100) / 100).clamp(0.05, 1.0).toDouble() : 1.0;
+      levels[room] = math.max(levels[room] ?? 0, level);
+    }
+  }
+  return levels;
+}
+
+/// Le stanze accese per l'attributo data-lit del modello 3D: «soggiorno:1,camera-retro:0.6».
+String litAttribute(Map<String, double> levels) =>
+    [for (final e in levels.entries) '${e.key}:${_short(e.value)}'].join(',');
+
+String _short(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+/// Le luci accese nelle stanze: sono quelle che «Spegni tutto» spegne.
+int lightsOn(List<Device> devices) {
+  var n = 0;
+  for (final d in devices) {
+    if (!d.online) continue;
+    for (final c in d.channels) {
+      if (c.room != null && c.isLight && c.isOn) n++;
+    }
+  }
+  return n;
+}
+
+/// Tutte le luci delle stanze, accese o no (anche quelle delle Shelly che non rispondono).
+int lightsInRooms(List<Device> devices) {
+  var n = 0;
+  for (final d in devices) {
+    for (final c in d.channels) {
+      if (c.room != null && c.isLight) n++;
+    }
+  }
+  return n;
+}
+
+String lightsOnText(int n) => n == 0 ? 'Nessuna luce accesa' : (n == 1 ? '1 luce accesa' : '$n luci accese');
+
+/// Le schede dei piani nella Casa: tutta la casa, un piano, o fuori (il giardino).
+enum FloorFilter {
+  tutte('Tutte'),
+  terra('Terra'),
+  primo('Primo'),
+  secondo('Secondo'),
+  fuori('Fuori');
+
+  const FloorFilter(this.label);
+
+  final String label;
+
+  bool matches(Room room) => this == FloorFilter.tutte || this == of(room);
+
+  /// La scheda del piano di una stanza.
+  static FloorFilter of(Room room) => switch (floorOf(room)) {
+        0 => FloorFilter.terra,
+        1 => FloorFilter.primo,
+        2 => FloorFilter.secondo,
+        _ => FloorFilter.fuori,
+      };
+}
+
+/// Le uscite della Casa per una scheda, nell'ordine della casa. Non si riordinano accendendo o
+/// spegnendo: la riga non deve scappare da sotto il dito.
+List<DeviceChannel> homeRows(List<RoomGroup> groups, FloorFilter filter) => [
+      for (final g in groups)
+        if (filter.matches(g.room)) ...g.items,
+    ];
+
+/// Le stanze con una luce accesa, nell'ordine della casa.
+List<String> litRoomNames(List<RoomGroup> groups) => [
+      for (final g in groups)
+        if (g.items.any((i) => i.device.online && i.channel.isLight && i.channel.isOn)) g.room.name,
+    ];
+
+/// Lo stato di una luce nella sua riga: «60%», «43 W», «Accesa», «Spenta», «Non risponde».
+String rowState(DeviceChannel item) {
+  final s = channelState(item);
+  return s.value ?? s.word;
+}
+
+/// Lo stato di un'uscita sulla sua carta: la parola dell'etichetta, il suo colore e il numero
+/// accanto (luminosità, watt o apertura), se c'è.
+({String word, Mood mood, String? value}) channelState(DeviceChannel item) {
+  final c = item.channel;
+  if (!item.device.online) return (word: 'Non risponde', mood: Mood.danger, value: null);
+  if (c.isCover) {
+    final p = c.position;
+    final value = p == null ? null : '$p%';
+    switch (c.state) {
+      case 'opening':
+        return (word: 'Si alza', mood: Mood.info, value: value);
+      case 'closing':
+        return (word: 'Si abbassa', mood: Mood.info, value: value);
+    }
+    final word = p == null
+        ? (c.state == 'open' ? 'Aperta' : (c.state == 'closed' ? 'Chiusa' : 'Ferma'))
+        : (p >= 100 ? 'Aperta' : (p <= 0 ? 'Chiusa' : 'Ferma'));
+    return (word: word, mood: Mood.neutral, value: value);
+  }
+  if (!c.isOn) return (word: 'Spenta', mood: Mood.neutral, value: null);
+  if (c.isDimmer) return (word: 'Accesa', mood: Mood.ok, value: '${c.brightness ?? 100}%');
+  final watts = c.power;
+  return (word: 'Accesa', mood: Mood.ok, value: watts != null && watts > 0 ? '${watts.round()} W' : null);
+}
+
+/// Seconda riga di un'uscita nella schermata Casa.
+String channelStatus(DeviceChannel item) {
+  final c = item.channel;
+  if (!item.device.online) return 'Non risponde';
+  if (c.isCover) {
+    final p = c.position;
+    switch (c.state) {
+      case 'opening':
+        return p == null ? 'Si alza' : 'Si alza · $p%';
+      case 'closing':
+        return p == null ? 'Si abbassa' : 'Si abbassa · $p%';
+    }
+    if (p == null) return c.state == 'open' ? 'Aperta' : (c.state == 'closed' ? 'Chiusa' : 'Ferma');
+    return p >= 100 ? 'Aperta' : (p <= 0 ? 'Chiusa' : 'Ferma al $p%');
+  }
+  if (!c.isOn) return 'Spenta';
+  if (c.isDimmer) return 'Accesa al ${c.brightness ?? 100}%';
+  final watts = c.power;
+  return watts != null && watts > 0 ? 'Accesa · ${watts.round()} W' : 'Accesa';
+}
+
+/// Seconda riga di una stanza: quante luci sono accese, o la tapparella.
+String roomStatus(List<DeviceChannel> items) {
+  final lamps = [for (final i in items) if (i.channel.isLight) i];
+  final on = lamps.where((i) => i.device.online && i.channel.isOn).length;
+  if (on > 0) return on == 1 ? '1 luce accesa' : '$on luci accese';
+  if (lamps.isNotEmpty) return 'Luci spente';
+  for (final i in items) {
+    final p = i.channel.position;
+    if (i.channel.isCover && p != null) return 'Tapparella al $p%';
+  }
+  return items.isEmpty ? 'Nessuna luce' : 'Tapparella';
+}
+
+const _days = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+const _months = [
+  'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+  'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+];
+
+/// «Lunedì 14 dicembre», sopra il saluto.
+String longDate(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+
+/// «Ciao, Cristian» con il nome dell'account (utenti.py), altrimenti solo «Ciao».
+String greeting(String? name) {
+  final n = name?.trim() ?? '';
+  return n.isEmpty ? 'Ciao' : 'Ciao, $n';
+}

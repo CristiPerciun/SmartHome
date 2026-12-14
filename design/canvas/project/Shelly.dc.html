@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Shelly e stanze</title>
+<script src="./support.js"></script>
+<script src="/_blob/0ebeaadf7905637eea971f3bc0e1d4cd"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #f6f4f0; color: #1b1d20; font-family: Barlow, system-ui, sans-serif">
+  <header style="display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 0; flex: none">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <a href="Main.dc.html" aria-label="Torna a Casa" style="width: 44px; height: 44px; box-sizing: border-box; border-radius: 22px; border: 1px solid #e3ded5; background: #ffffff; color: #1b1d20; display: flex; align-items: center; justify-content: center; flex: none">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </a>
+      <h1 style="margin: 0; flex: 1; min-width: 0; font-size: 22px; line-height: 28px; font-weight: 700">Shelly e stanze</h1>
+      <button type="button" onClick="{{search}}" disabled="{{searching}}" title="Cerca Shelly sulla rete di casa" style="height: 44px; padding: 0 14px 0 11px; border: 1px solid #e3ded5; border-radius: 22px; background: #ffffff; color: #1b1d20; font-family: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex: none; cursor: pointer">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>
+        {{searchLabel}}
+      </button>
+    </div>
+    <p style="margin: 0; font-size: 15px; line-height: 20px; color: #5b6066">5 Shelly sulla rete di casa · 1 non risponde</p>
+  </header>
+  <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px 20px 28px; display: flex; flex-direction: column; gap: 12px">
+    <p style="margin: 0; font-size: 14px; line-height: 19px; color: #5b6066">Tocca una luce per sceglierne la stanza sul modello 3D.</p>
+    <sc-for list="{{devices}}" as="d" hint-placeholder-count="4">
+      <article style="background: #ffffff; border: 1px solid #e3ded5; border-radius: 18px; overflow: hidden">
+        <div style="display: flex; flex-direction: column; gap: 1px; padding: 13px 16px 11px">
+          <h2 style="margin: 0; font-size: 18px; line-height: 22px; font-weight: 600">{{d.name}}</h2>
+          <p style="margin: 0; font-size: 13px; line-height: 18px; color: #5b6066">{{d.meta}}</p>
+        </div>
+        <sc-if value="{{d.offline}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; padding: 10px 16px 14px; border-top: 1px solid #efebe4; font-size: 14px; line-height: 19px; color: #5b6066"><strong style="color: #a3352a; font-weight: 600">Non risponde.</strong> Controlla che sia accesa e in rete. Se ha una password, mettila in SHELLY_PASSWORD sul Raspberry.</p>
+        </sc-if>
+        <sc-for list="{{d.outs}}" as="o" hint-placeholder-count="1">
+          <button type="button" onClick="{{o.edit}}" style="width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 16px; border: 0; border-top: 1px solid #efebe4; background: transparent; text-align: left; font-family: inherit; color: #1b1d20; cursor: pointer">
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-size: 16px; line-height: 20px; font-weight: 600">{{o.label}}</span>
+              <span style="font-size: 14px; line-height: 18px; color: #5b6066">{{o.kind}}</span>
+            </span>
+            <span style="flex: none; display: flex; align-items: center; gap: 5px; max-width: 160px; padding: 5px 10px; border-radius: 10px; font-size: 14px; line-height: 18px; font-weight: 600; background: {{o.chipBg}}; color: {{o.chipFg}}">
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M4 11l8-6 8 6"/><path d="M6 9.5V19h12V9.5"/></svg>
+              <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{o.roomName}}</span>
+            </span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5b6066" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </sc-for>
+      </article>
+    </sc-for>
+  </div>
+  <sc-if value="{{editing}}" hint-placeholder-val="{{ false }}">
+    <button type="button" aria-label="Chiudi" onClick="{{close}}" style="position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgba(27, 29, 32, 0.38); cursor: pointer"></button>
+    <section role="dialog" aria-modal="true" aria-label="Stanza della luce" style="position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; padding: 10px 20px 20px; border-radius: 24px 24px 0 0; background: #f6f4f0; box-shadow: 0 -8px 30px rgba(27, 29, 32, 0.18); display: flex; flex-direction: column; gap: 12px">
+      <div aria-hidden="true" style="align-self: center; width: 36px; height: 4px; border-radius: 2px; background: #d6d0c6"></div>
+      <div style="display: flex; flex-direction: column; gap: 1px">
+        <h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 700">{{editTitle}}</h2>
+        <p style="margin: 0; font-size: 14px; line-height: 18px; color: #5b6066">{{editMeta}}</p>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="nome-luce" style="font-size: 14px; line-height: 18px; font-weight: 600; color: #5b6066">Nome della luce</label>
+        <input id="nome-luce" type="text" value="{{draftLabel}}" onChange="{{typeLabel}}" style="height: 46px; box-sizing: border-box; padding: 0 14px; border: 1px solid #d6d0c6; border-radius: 12px; background: #ffffff; color: #1b1d20; font-family: inherit; font-size: 16px">
+      </div>
+      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+        <span style="font-size: 14px; line-height: 18px; font-weight: 600; color: #5b6066">Stanza</span>
+        <span style="font-size: 15px; line-height: 20px; font-weight: 600; color: {{roomFg}}">{{draftName}}</span>
+      </div>
+      <div style="display: flex; flex-direction: column; border: 1px solid #e3ded5; border-radius: 16px; overflow: hidden; background: #ffffff">
+        <nav aria-label="Piano" style="display: flex; gap: 4px; margin: 8px 8px 0; padding: 4px; border-radius: 12px; background: #f1eee8">
+          <sc-for list="{{floors}}" as="f" hint-placeholder-count="3">
+            <button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="flex: 1; height: 36px; border: 0; border-radius: 9px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; background: {{f.bg}}; color: {{f.fg}}; box-shadow: {{f.shadow}}">{{f.label}}</button>
+          </sc-for>
+        </nav>
+        <div style="position: relative; height: 236px">
+          <canvas data-casa3d="1" data-view="floor" data-floor="{{pickFloor}}" data-select="{{select}}" data-fit="0.92" data-bg="#ffffff" onClick="{{pick3d}}" aria-hidden="true" style="display: block; width: 100%; height: 100%"></canvas>
+          <p style="position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; font-size: 13px; line-height: 18px; color: #5b6066; pointer-events: none">Tocca la stanza dove si trova la luce</p>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <sc-for list="{{extras}}" as="x" hint-placeholder-count="3">
+          <button type="button" onClick="{{x.pick}}" aria-pressed="{{x.pressed}}" style="height: 44px; padding: 0 14px; border-radius: 22px; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid {{x.border}}; background: {{x.bg}}; color: {{x.fg}}">{{x.label}}</button>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <button type="button" onClick="{{close}}" style="flex: 1; height: 50px; border: 1px solid #d6d0c6; border-radius: 14px; background: #ffffff; color: #1b1d20; font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Annulla</button>
+        <button type="button" onClick="{{save}}" style="flex: 1; height: 50px; border: 0; border-radius: 14px; background: #1b1d20; color: #ffffff; font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer">Salva</button>
+      </div>
+    </section>
+  </sc-if>
+  <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+    <p role="status" style="position: absolute; left: 20px; right: 20px; bottom: 24px; margin: 0; padding: 12px 16px; border-radius: 14px; background: #1b1d20; color: #ffffff; font-size: 15px; line-height: 20px; text-align: center">{{toast}}</p>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"editing":{"editor":"enum","options":["nessuna","lampada","garage","lampadario","faretti","tapparella"],"default":"nessuna","section":"Prototipo"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  rooms() {
+    return {
+      autorimessa: ['Autorimessa', 0], 'bagno-pt': ['Bagno', 0], cantina: ['Cantina', 0], scala: ['Scala', 0],
+      cucina: ['Cucina', 1], soggiorno: ['Soggiorno', 1], portico: ['Portico', 1],
+      'camera-fronte': ['Camera sul fronte', 2], 'bagno-p2': ['Bagno', 2], disimpegno: ['Disimpegno', 2],
+      'camera-retro': ['Camera sul retro', 2], 'cabina-armadio': ['Cabina armadio', 2], terrazzo: ['Terrazzo', 2],
+      giardino: ['Giardino', 3]
+    };
+  }
+  devices() {
+    return [
+      { name: 'Camera retro', model: 'SNDM-0013US', ip: '192.168.1.23', gen: 2, online: true, outs: [{ id: 'lampada', n: 1, kind: 'Dimmer', label: 'Lampada', room: 'camera-retro' }] },
+      { name: 'Garage', model: 'SHSW-PM', ip: '192.168.1.21', gen: 1, online: true, outs: [{ id: 'garage', n: 1, kind: 'Interruttore', label: 'Luce garage', room: 'autorimessa' }] },
+      { name: 'Portico', model: 'SNSW-001X16EU', ip: '192.168.1.25', gen: 2, online: false, outs: [] },
+      { name: 'Soggiorno', model: 'SNSW-102P16EU', ip: '192.168.1.22', gen: 2, online: true, outs: [
+        { id: 'lampadario', n: 1, kind: 'Interruttore', label: 'Lampadario', room: 'soggiorno' },
+        { id: 'faretti', n: 2, kind: 'Interruttore', label: 'Faretti', room: 'soggiorno' }] },
+      { name: 'Tapparella cucina', model: 'SHSW-25', ip: '192.168.1.24', gen: 1, online: true, outs: [{ id: 'tapparella', n: 1, kind: 'Tapparella', label: 'Tapparella', room: 'cucina' }] }
+    ];
+  }
+  out(id) {
+    for (const d of this.devices()) for (const o of d.outs) if (o.id === id) return Object.assign({ device: d.name }, o);
+    return null;
+  }
+  floorOf(room) {
+    const R = this.rooms();
+    return R[room] && R[room][1] < 3 ? R[room][1] : 1;
+  }
+  st() {
+    const o = this.out(this.props.editing);
+    return Object.assign({
+      names: {}, places: {}, searching: false, toast: '',
+      editing: o ? o.id : '', draftLabel: o ? o.label : '', draftRoom: o ? o.room : '', pickFloor: o ? this.floorOf(o.room) : 1
+    }, this.state || {});
+  }
+  current(o, s) {
+    return { label: s.names[o.id] || o.label, room: o.id in s.places ? s.places[o.id] : o.room };
+  }
+  say(text) {
+    clearTimeout(this.toastTimer);
+    this.setState({ toast: text });
+    this.toastTimer = setTimeout(() => this.setState({ toast: '' }), 2600);
+  }
+  componentWillUnmount() { clearTimeout(this.toastTimer); clearTimeout(this.searchTimer); }
+  renderVals() {
+    const s = this.st(), R = this.rooms();
+    const FL = ['Piano terra', 'Primo piano', 'Secondo piano', 'Esterno'];
+    const roomName = (id) => (R[id] ? R[id][0] : 'Senza stanza');
+    const devices = this.devices().map((d) => ({
+      name: d.name, meta: d.model + ' · ' + d.ip + ' · Gen' + d.gen, offline: !d.online,
+      outs: d.outs.map((o) => {
+        const c = this.current(o, s);
+        return {
+          label: c.label, kind: o.kind + ' · uscita ' + o.n, roomName: roomName(c.room),
+          chipBg: R[c.room] ? '#f1eee8' : '#fbeedb', chipFg: R[c.room] ? '#1b1d20' : '#8a5a12',
+          edit: () => this.setState({ editing: o.id, draftLabel: c.label, draftRoom: c.room, pickFloor: this.floorOf(c.room) })
+        };
+      })
+    }));
+    const o = this.out(s.editing);
+    const pickRoom = (id) => this.setState({ draftRoom: id });
+    const sel = (on) => ({ bg: on ? '#ffffff' : 'transparent', fg: on ? '#1b1d20' : '#5b6066', shadow: on ? '0 1px 3px rgba(27, 29, 32, 0.14)' : 'none' });
+    const floors = ['Terra', 'Primo', 'Secondo'].map((label, f) => Object.assign({ label, pressed: s.pickFloor === f, pick: () => this.setState({ pickFloor: f }) }, sel(s.pickFloor === f)));
+    const extras = [['scala', 'Scala'], ['giardino', 'Giardino'], ['', 'Nessuna stanza']].map((x) => {
+      const on = s.draftRoom === x[0];
+      return { label: x[1], pressed: on, pick: () => pickRoom(x[0]), bg: on ? '#1b1d20' : '#ffffff', fg: on ? '#ffffff' : '#1b1d20', border: on ? '#1b1d20' : '#d6d0c6' };
+    });
+    return {
+      devices, searching: s.searching, searchLabel: s.searching ? 'Cerco…' : 'Cerca',
+      search: () => {
+        this.setState({ searching: true });
+        this.searchTimer = setTimeout(() => { this.setState({ searching: false }); this.say('Nessuna Shelly nuova sulla rete di casa'); }, 1600);
+      },
+      editing: !!o,
+      editTitle: o ? s.draftLabel || o.label : '',
+      editMeta: o ? 'Shelly ' + o.device + ' · uscita ' + o.n : '',
+      draftLabel: s.draftLabel,
+      typeLabel: (e) => this.setState({ draftLabel: e.target.value }),
+      draftName: R[s.draftRoom] ? R[s.draftRoom][0] + ' · ' + FL[R[s.draftRoom][1]] : 'Nessuna stanza',
+      roomFg: R[s.draftRoom] ? '#8a5a12' : '#5b6066',
+      floors, extras, pickFloor: s.pickFloor,
+      select: R[s.draftRoom] && R[s.draftRoom][1] < 3 && s.draftRoom !== 'scala' ? s.draftRoom : '',
+      pick3d: (e) => {
+        const id = e && ((e.nativeEvent && e.nativeEvent.casaRoom) || e.casaRoom);
+        if (id && R[id]) pickRoom(id);
+      },
+      close: () => this.setState({ editing: '' }),
+      save: () => {
+        const label = (s.draftLabel || '').trim() || o.label;
+        this.setState({
+          names: Object.assign({}, s.names, { [o.id]: label }),
+          places: Object.assign({}, s.places, { [o.id]: s.draftRoom }),
+          editing: ''
+        });
+        this.say(R[s.draftRoom] ? label + ': ' + R[s.draftRoom][0] : label + ': senza stanza');
+      },
+      hasToast: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>

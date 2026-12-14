@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <!-- La build lo sostituisce con il valore di: flutter build web --base-href /casa/ -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Le luci di casa (Shelly), anche fuori casa.">
+  <!-- Il colore della barra del telefono, come lo sfondo del tema scelto: lo mettono lo script qui
+       sotto e poi l'app (ui/system_bars.dart). Lo usano Android e i vecchi iOS. -->
+  <meta name="theme-color" content="#f1eee9">
+
+  <!-- iOS: aggiunta alla schermata Home come app.
+       Niente apple-mobile-web-app-status-bar-style: senza, la barra di stato è opaca, la pagina parte
+       sotto la Dynamic Island e iOS la colora come la pagina (è l'indicazione di Apple).
+       black-translucent, da iOS 26.1, mette una sfumatura scura sopra l'app.
+       iOS legge questa scelta quando si aggiunge l'app: se cambia, l'app va tolta e rimessa. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Casa">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Casa</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Barlow per i nomi delle stanze nel modello 3D (l'app Flutter lo carica da sé) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600&display=swap">
+
+  <style>
+    /* Lo sfondo della pagina è quello del tema dell'app: --casa-bg, che cambia con il tema.
+       I colori sono bgApp di lib/theme.dart (Neutral.n050 e n900).
+       Va su html e su body. Su iPhone (iOS 26 e 27) la barra di stato prende il colore dal primo
+       elemento fisso a tutta larghezza in cima alla pagina: in un'app Flutter è il body.
+       Con lo sfondo solo sul body, il browser lo passerebbe alla pagina e il body resterebbe senza. */
+    :root { --casa-bg: #f1eee9; }
+    @media (prefers-color-scheme: dark) { :root { --casa-bg: #141311; } }
+    html, body { margin: 0; background-color: var(--casa-bg); }
+  </style>
+  <script>
+    // Prima che parta l'app, il tema scelto in Impostazioni (localStorage «casa.tema»: chiaro, scuro,
+    // oppure niente per «come il telefono»): così la barra di stato ha il colore giusto da subito.
+    (function () {
+      var choice = null;
+      try { choice = localStorage.getItem('casa.tema'); } catch (e) {}
+      var dark = choice === 'scuro' ||
+        (choice !== 'chiaro' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var bg = dark ? '#141311' : '#f1eee9';
+      document.documentElement.style.setProperty('--casa-bg', bg);
+      var metas = document.querySelectorAll('meta[name="theme-color"]');
+      for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', bg);
+    })();
+  </script>
+</head>
+<body>
+  <!-- La casa 3D: copia di design/casa3d/dist/casa3d.js, espone window.Casa3D -->
+  <script src="casa3d.js" defer></script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-12-11T16:30:12Z" },
+  "title": "App Casa con la casa 3D",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 390, "h": 844, "title": "Casa", "is_interactive": true },
+    "Stanza.dc.html": { "x": 470, "y": 0, "w": 390, "h": 844, "title": "Stanza", "is_interactive": true },
+    "Shelly.dc.html": { "x": 940, "y": 0, "w": 390, "h": 844, "title": "Shelly e stanze", "is_interactive": true },
+    "ShellyStanza.dc.html": { "x": 1410, "y": 0, "w": 390, "h": 844, "title": "Scegli la stanza di una luce", "is_interactive": true },
+    "Accesso.dc.html": { "x": 1880, "y": 0, "w": 390, "h": 844, "title": "Accesso", "is_interactive": true },
+    "Tablet.dc.html": { "x": 0, "y": 964, "w": 1280, "h": 800, "title": "Tablet a muro, di sera", "expand": "fill", "is_interactive": true }
+  },
+  "order": ["Main.dc.html", "Stanza.dc.html", "Shelly.dc.html", "ShellyStanza.dc.html", "Accesso.dc.html", "Tablet.dc.html"],
+  "notes": {
+    "telefono": { "x": 0, "y": -300, "text": "Casa sul telefono", "kind": "title1", "maxW": 2270 }
+  },
+  "designSystems": []
+}

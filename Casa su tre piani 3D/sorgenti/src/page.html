@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casa su tre piani</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Caveat:wght@600&display=swap">
+<style>
+/* VOICE everyday and exact: a house to walk through room by room
+   IDEA the architect's white-card study model (plastico), annotated with the surveyor's red pen
+   PICTURE the 3D model itself, filling the stage; the chosen room ringed in red pen
+   COLOUR white ground, graphite ink, birch floors in the model, red pen for the chosen room and the survey values
+   TYPE Barlow (plan lettering) for everything, Caveat for the red-pen notes
+   LAYOUT laptop: rooms column at left, model filling the rest, room card low-left over the model; phone: title, model, card, rooms */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#131517);--ink:light-dark(#1b1d20,#ecebe7);--muted:light-dark(#5b6066,#a4a7ac);--line:light-dark(#e5e1da,#2b2e32);--soft:light-dark(#f5f3ef,#1c1f22);--pen:light-dark(#d7261e,#ff6b5f);--sky:light-dark(#fbfaf8,#131517);--ground:light-dark(#e6e2da,#222528)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);height:100%}
+.head{grid-column:1;grid-row:1;padding:24px 20px 10px}
+h1{margin:0 0 8px;font-size:36px;line-height:1.05;letter-spacing:-.02em;font-weight:700;text-wrap:balance}
+.sub{margin:0;color:var(--muted)}
+.rooms{grid-column:1;grid-row:3;overflow-y:auto;padding:6px 12px 24px}
+.fl{margin-top:12px}
+.fl ul{list-style:none;margin:0;padding:0}
+.flh,.rm{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:10px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}
+.flh{font-weight:600;font-size:18px}
+.rm{padding-left:22px}
+.flh small,.rm small{color:var(--muted);font-size:14px;font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
+.flh:hover,.rm:hover{background:var(--soft)}
+.rm[aria-current=true],.flh[aria-current=true]{background:var(--soft);color:var(--pen)}
+.rm[aria-current=true] small{color:var(--pen)}
+.rm.fix small::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--pen);vertical-align:1px}
+.flh:focus-visible,.rm:focus-visible,.views button:focus-visible,.cnav button:focus-visible,.lab:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+.key{margin:16px 10px 0;color:var(--muted);font-size:14px}
+.key i{display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--pen);vertical-align:1px}
+.stage{grid-column:2;grid-row:1/4;position:relative;overflow:hidden;background:var(--sky);border-left:1px solid var(--line)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:center;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:14px;line-height:1.2;font-weight:600;white-space:nowrap;cursor:pointer}
+.lab small{font-size:13px;font-weight:400;color:var(--muted)}
+.lab.on{border-color:var(--pen);color:var(--pen)}
+.lab.on small{color:var(--pen)}
+.views{position:absolute;top:16px;right:16px;display:flex;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
+.views button{min-height:44px;padding:0 14px;border:0;background:none;font-weight:600;white-space:nowrap;cursor:pointer}
+.views button+button{border-left:1px solid var(--line)}
+.views button:hover{background:var(--soft)}
+.views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cnav button:hover{border-color:var(--ink)}
+.labels.compact .lab:not(.cap) small{display:none}
+.ver{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.ver button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:600;cursor:pointer}
+.ver button:hover{border-color:var(--ink)}
+.ver button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ver button:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+.note{margin:10px 0 0;color:var(--muted);font-size:14px}
+.cap{padding:6px 12px;font-size:16px;font-weight:700}
+.hint{position:absolute;right:16px;bottom:10px;margin:0;max-width:55%;color:var(--muted);font-size:13px;text-align:right}
+.loading{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:24px;color:var(--muted);text-align:center}
+.card{grid-column:1;grid-row:2;margin:4px 12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.cf{margin:0;color:var(--muted);font-size:14px}
+.card h2{margin:0;font-size:26px;line-height:1.1;letter-spacing:-.01em}
+.cnav{display:flex;gap:6px;flex:none}
+.cnav button{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:22px;line-height:1;cursor:pointer}
+.big{margin:10px 0 8px}
+.big b{font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big span{margin-left:6px;color:var(--muted);font-size:14px;white-space:nowrap}
+dl{display:grid;gap:6px;margin:0}
+dl div{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px}
+dt{color:var(--muted);font-size:14px;padding-top:1px}
+dd{margin:0;font-size:15px}
+.pen{margin:10px 0 0;font-family:Caveat,"Segoe Print","Bradley Hand",cursive;font-size:22px;line-height:1.15;color:var(--pen)}
+@media (max-width:899px){.app{grid-template-columns:260px minmax(0,1fr)}h1{font-size:30px}.hint{display:none}}
+@media (max-width:600px){
+html,body{height:auto}
+body{overflow:auto}
+.app{display:block;height:auto}
+.head{padding:18px 16px 12px;border:0}
+.stage{height:62svh;min-height:340px;border-left:0}
+.card{margin:12px 16px 0}
+.rooms{padding:8px 8px 32px;border:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <h1>Casa su tre piani</h1>
+    <p class="sub">Dalla pianta scansionata, con le misure corrette a penna rossa. Scegli una stanza per entrarci, o premi Tutta la casa per vedere i tre piani insieme.</p>
+  </header>
+  <main class="stage" id="stage">
+    <canvas id="c" aria-label="Modello 3D della casa"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="views" role="group" aria-label="Vista"><button id="all" type="button" aria-pressed="false">Tutta la casa</button><button id="ext" type="button" aria-pressed="true">Vista esterna</button></div>
+    <p class="hint">Trascina per girare il modello, rotella o due dita per avvicinarti.</p>
+    <p class="loading" id="loading">Sto costruendo il modello…</p>
+  </main>
+  <section class="card" id="card" aria-live="polite" hidden>
+    <div class="ch">
+      <div><p class="cf" id="cFloor"></p><h2 id="cName"></h2></div>
+      <div class="cnav" id="cNav"><button id="prev" type="button" aria-label="Stanza precedente">‹</button><button id="next" type="button" aria-label="Stanza successiva">›</button></div>
+    </div>
+    <p class="big"><b id="cArea"></b><span id="cPlan"></span></p>
+    <dl>
+      <div><dt id="cSizeL">Misure</dt><dd id="cSize"></dd></div>
+      <div><dt id="cHL">Altezza</dt><dd id="cH"></dd></div>
+      <div><dt id="cOpenL">Aperture</dt><dd id="cOpen"></dd></div>
+      <div id="cArrRow" hidden><dt>Arredo</dt><dd id="cArr"></dd></div>
+    </dl>
+    <div class="ver" id="cVer" role="group" aria-label="Versione della parete" hidden><button type="button" data-v="p4a">Versione 1</button><button type="button" data-v="p4b">Versione 2</button><button type="button" data-v="p4c">Versione 3</button></div>
+    <p class="note" id="cNote" hidden>Dietro c'è la scala e non un muro: la staffa del televisore va fissata a un pannello di fondo o alla struttura della parete.</p>
+    <p class="pen" id="cPen" hidden></p>
+  </section>
+  <nav class="rooms" aria-label="Stanze">
+<!--ROOMS-->
+    <p class="key"><i></i>misure o note corrette a penna rossa</p>
+    <p class="key">Non in pianta, quindi ipotesi: 2,70 m al primo e al secondo piano, solai da 30 cm, tetto piano, giardino sul retro a +1,50 m.</p>
+  </nav>
+</div>
+<script>
+/*APP*/
+</script>
+</body>
+</html>

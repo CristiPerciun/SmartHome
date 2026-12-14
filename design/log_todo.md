@@ -1,0 +1,178 @@
+# Design dell'app Casa con la casa 3D: log e cose da fare
+
+11 dicembre 2026, pomeriggio. Fermato una prima volta su tua richiesta, poi ripreso lo stesso giorno: il canvas ora ha tutte le schermate, e la casa 3D è passata dal plastico bianco a una resa realistica (punto 6).
+
+14 dicembre 2026: l'app Flutter provata nel browser contro il design, con il layout del tablet a muro e tre correzioni al modulo 3D (punto 7).
+
+14 dicembre 2026, sera: la bozza A nell'app, con le carte «Stato», «Luci accese», «Esco di casa» ed «Entro in casa» e senza tapparelle (punto 10); la barra in alto dell'iPhone (punto 11).
+
+## Cosa ho fatto
+
+1. **Letto il progetto.** L'app Flutter `casa_app` (accesso, casa, «Shelly e stanze»), le API e le stanze di `casa-server`, il modello three.js di `Casa su tre piani 3D`. I dati di esempio del design vengono dai JSON dei test dell'app.
+2. **Scelto lo stile, confermato da te.** Il look del modello 3D: plastico bianco, grafite, font Barlow, ambra per le luci accese. Non ho usato «CustomBrandGuideline», il design system predefinito dell'organizzazione in Claude Design, perché l'app è un progetto personale. Dopo, su tua richiesta, la casa non è più un plastico ma ha materiali veri (punto 6); grafite, Barlow e ambra restano lo stile dell'interfaccia.
+3. **Creato il modulo `casa3d`.** È il modello 3D della casa da mettere in qualsiasi pagina, comandato dagli attributi di un `<canvas data-casa3d>`:
+   - viste: esterno, tutta la casa (i tre piani affiancati), un piano, una stanza, con il volo della telecamera dall'una all'altra;
+   - le stanze con la luce accesa si illuminano (luce calda e pavimento ambra) e, da fuori, le loro finestre;
+   - nella vista di un piano i nomi delle stanze sono scritti sul pavimento;
+   - toccando una stanza, o da fuori una finestra accesa, la pagina riceve l'id della stanza;
+   - tema chiaro e tema «sera» (scuro);
+   - disegna solo mentre qualcosa si muove, così più modelli nella stessa pagina non pesano.
+   - Provato nel browser con `casa3d/dist/test.html`: 6 modelli insieme, uno anche dentro uno shadow DOM, nessun errore in console.
+4. **Creato il canvas Claude Design** «App Casa con la casa 3D». Il primo (VNKX98FV3VKrV6XhmER1XY) alla ripresa non esisteva più, quindi ne ho creato un altro con lo stesso nome:
+   - **https://claude.ai/artifact/3AAZh815dWpYxv13n7ycWt** (slug `1179dd74-8329-4663-ac7d-7aff2d236271`), privato;
+   - `casa3d.js` caricato come asset: ora `/_blob/0ebeaadf7905637eea971f3bc0e1d4cd` (la versione realistica). Il plastico di prima, `/_blob/e4af6abc3912fc4a6f56514d4a70a7f8`, è ancora sul canvas ma nessuna schermata lo usa.
+5. **Disegnato le schermate** (ripresa dell'11/12). Sono tutte interattive con Play:
+   - **Casa**: stato, «Spegni tutto», la casa 3D vista da fuori e il selettore Casa, Terra, Primo, Secondo. Toccando una finestra accesa o una stanza la telecamera entra nella stanza e l'elenco mostra solo quella. Interruttori, dimmer con cursore, tapparella con le frecce che si muove davvero. Le stanze accese nel 3D seguono gli interruttori.
+   - **Stanza**: la schermata Casa aperta sulla Camera sul retro (la importa, non è una copia).
+   - **Shelly e stanze**: le 5 Shelly dei test con modello, IP e generazione; il Portico non risponde. Toccando una luce si apre il foglio con nome e stanza: la stanza si sceglie toccandola nel modello 3D del piano (Scala e Giardino, che il modello non disegna, con i pulsanti sotto).
+   - **Scegli la stanza di una luce**: in più rispetto al piano, la schermata Shelly con il foglio già aperto sul Lampadario, per vederlo senza Play.
+   - **Accesso**: la casa da fuori con due finestre accese, email, password con «mostra», «Entra» porta a Casa.
+   - **Tablet a muro, di sera**: tema scuro, i tre piani affiancati e il pannello delle luci. Di sera la luce del garage è accesa e la tapparella chiusa.
+   - Controllo fatto: le misure sul sorgente (allargato il pannello del tablet). **Non ancora visto aperto nel canvas**: se il 3D non compare, è la prima cosa da guardare.
+6. **Resa realistica** (11/12, sera). Avevi chiesto una casa «più naturale, non così pixelata, più reale». Nel modulo:
+   - **materiali** disegnati al volo, senza immagini da scaricare: intonaco sulle pareti, sui solai e sulle scale, parquet di rovere a doghe da 20 cm, piastrelle in cucina e in bagno, cotto sul portico e sul terrazzo, pietra per il muro del giardino, erba;
+   - **luce**: luce d'ambiente come in una stanza luminosa e resa fotografica (tone mapping ACES), con i vetri che riflettono;
+   - **sole** da davanti a sinistra: la facciata è al sole, il fianco lungo in ombra e l'ombra della casa cade sul prato, anche con la luce che passa dalle finestre. Ombre morbide;
+   - un **prato** rotondo intorno alla casa, che sfuma nel colore della pagina; il vialetto è lastricato;
+   - **niente più linee sugli spigoli**: erano loro, sottili e scure, a sembrare seghettate quando il canvas rimpicciolisce le schermate;
+   - **pavimenti** un po' più scuri lungo le pareti, come in una stanza vera;
+   - **risoluzione che segue lo zoom**, anche quello del canvas: disegna una volta e mezzo i pixel che si vedono, fino a 3 volte e a circa 2,6 milioni di pixel per modello. Provato: a metà zoom 0,83, normale 1,67, al doppio 2,33.
+   - Provato nel browser in tutte le viste, chiaro e sera, senza errori in console. Ricaricato sul canvas e puntate le sei schermate al modulo nuovo (versione 1797008065-c191). **Non visto aperto nel canvas.**
+   - Per tornare al plastico: in `casa3d/plastico/` ci sono il sorgente e il modulo di prima; sul canvas basta rimettere `/_blob/e4af6abc3912fc4a6f56514d4a70a7f8` nelle sei schermate.
+7. **L'app Flutter contro il design** (14/12). Provata nel browser la versione di prova (`casa_app/lib/main_demo.dart`) su telefono 390 × 844 e su tablet 1280 × 800, in chiaro e in sera: Accesso, Casa, una stanza, i piani, «Shelly e stanze» e il foglio della stanza. Corretto quello che non tornava:
+   - **modulo 3D, casa centrata**: da fuori e sopra un piano la telecamera guardava il centro della pianta, e quello che stava vicino usciva dal bordo di sotto (l'autorimessa, il portico). Ora la casa sta in mezzo, un po' in alto, e sotto resta posto per la frase d'aiuto;
+   - **modulo 3D, bordo di sotto**: il prato finiva con un taglio dritto; ora sfuma nella pagina, solo da fuori e sopra un piano;
+   - **modulo 3D, contorno della stanza scelta** (`data-select`): non si vedeva quasi mai, perché il pavimento, spinto verso la telecamera, lo copriva. Ora si vede in tutte le viste, chiaro di sera e grafite di giorno;
+   - **tablet a muro** come nel design: «Casa» grande in alto, sotto la casa intera e a destra il pannello con le stanze di tutti i piani; toccando una stanza sulla casa o nel pannello, la casa resta ferma e la contorna, il pannello mostra solo quella con «Tutte le stanze». Misure più grandi (carte, righe, interruttori, frecce). Rispetto al design c'è in più il pulsante di «Shelly e stanze», altrimenti dal tablet o dal PC non si arriverebbe alle Shelly né all'uscita;
+   - Accesso: la casa a tutta larghezza (nella colonna del modulo, sul tablet il prato si tagliava ai lati) e un po' più lontana (`data-fit` 0,92);
+   - la frase d'aiuto sopra la casa ha un alone del colore della pagina, così si legge anche sopra i pavimenti;
+   - nel foglio della stanza «Scala», «Giardino» e «Nessuna stanza» tornano su una riga (erano a tutta larghezza, uno sotto l'altro).
+   - `flutter analyze` pulito, `flutter test` 21 verdi (nuovo: il tablet a muro). Copia dei file di prima in `SmartHome/backup/prima-del-14-12/`.
+   - **Il canvas non è aggiornato**: le sei schermate usano ancora `/_blob/0ebeaadf…`, cioè il modulo senza queste tre correzioni.
+8. **La proposta 6 «Sistem» nell'app** (14/12, pomeriggio). Avevi scelto la grafica della proposta 6, fatta con l'altro account Claude e salvata qui come `Proposte grafiche app SmartHome - 6 · Sistem — dal tuo design system.html` (un'esportazione di Claude Design: si apre col browser). L'app ora la segue al posto di grafite, Barlow e ambra:
+   - **tema** (`casa_app/lib/theme.dart`): i neutri «Nordic Roots», muschio, ocra, ruggine e fiordo per gli stati, Schibsted Grotesk, IBM Plex Sans e IBM Plex Mono, chiaro e scuro con gli stessi valori del design;
+   - **componenti** (`ui/widgets.dart`): pulsanti, interruttore 38 × 22, carte, etichette con il pallino, schede a pillola, riquadri dei numeri, barra in basso, messaggio scuro con la riga colorata;
+   - **Casa**: data e «Ciao, nome» con il pulsante del tema, «Accesi ora» e «Shelly» (al posto del cancello), «Esco di casa» (spegne le luci delle stanze), la casa 3D in una carta, le schede delle stanze, le carte su due colonne; sullo schermo largo la casa a piani tagliati a sinistra;
+   - **«Regola»** come la pagina «Luci LED»: numero grande, cursore, scelte rapide; per le tapparelle l'apertura e Alza, Ferma, Abbassa;
+   - **Impostazioni** nella barra in basso: Shelly e stanze, tema (automatico, chiaro, scuro), account; **Accesso** nello stesso stile;
+   - **il nome del saluto** è nuovo nel server: `utenti.py aggiungi` lo chiede, `utenti.py nome` lo cambia;
+   - lasciati fuori, perché casa-server non li comanda: cancello, citofono, TV, Alexa, scena «Sera», automazioni, tonalità della luce; la voce «Scene» della barra.
+   - `flutter test` 32 verdi, pytest 17 verdi; provato nel browser contro il server di prova, su telefono e tablet, chiaro e scuro.
+9. **Tre bozze nuove per il telefono** (14/12, sera). La casa 3D dentro una carta sul telefono non andava («inguardabile»): canvas Claude Design «Casa sul telefono — tre bozze», https://claude.ai/artifact/B9C9oyhdS6FDm7NHPjwmR7 (slug `52203598-9c10-4d77-9830-a64d053bfaf6`). Tre artboard 390 × 844, interattivi con Play, senza carta attorno alla casa:
+   - **A · Orizzonte** (chiaro): la casa a tutta larghezza in alto, che sfuma nella pagina con il prato; sotto «2 luci accese», le schede dei piani e le luci in righe; «Esco di casa» in fondo;
+   - **B · Notte** (scuro): la scena a tutto schermo, il numero delle luci accese grande in alto, le stanze in carte che si scorrono sopra il giardino, «Spegni tutto»;
+   - **C · Terra** (chiaro, tipografico): in alto una frase che dice cosa è acceso e l'indice delle stanze; in basso la casa appoggiata sul suo giardino, con «Esco di casa» sopra il prato.
+   - Usano il design system «Sistem» di questo account (copiato nel canvas, `ds/sistemdesignsystem_a05f7d`: tutto in scala di grigi caldi, i componenti veri: pulsanti, interruttori, schede) e il modulo 3D vero (`/_blob/df5c8bbff448f2f9ac78e0ddc51df0a7`). Accendere una luce illumina la sua finestra; toccare una finestra accesa porta alla stanza.
+   - Le inquadrature sono provate in locale con il modulo: in A la casa sta sotto i pulsanti in alto, in B lontana dal numero. Dentro il canvas non le ho viste.
+10. **A · Orizzonte nell'app, con le carte** (14/12, sera). Hai scelto la A; poi, con l'esempio dell'app dell'auto, hai chiesto carte di stato e di azione al posto dei soli interruttori, e di togliere le tapparelle, che non sono automatizzate. La Casa sul telefono ora è:
+   - in alto «Casa» con la data, il tema e l'ingranaggio di Impostazioni (la barra in basso non c'è più);
+   - la casa 3D da fuori a tutta larghezza, senza carta, che sfuma nella pagina con il prato; una finestra accesa apre la scheda del suo piano;
+   - due carte di stato, sul fondo sabbia dei numeri di Sistem: **Stato** («Tutto bene», «1 Shelly non risponde», «Il server di casa non risponde») e **Luci accese** (le stanze e «2 / 7» in grande);
+   - due carte di azione: **Esco di casa** (spegne tutte le luci delle stanze) ed **Entro in casa**. casa-server non ha scene, quindi le luci di «Entro in casa» si scelgono sul telefono: al primo tocco l'elenco da spuntare, poi un tocco le accende; tenendola premuta, o in Impostazioni («Entro in casa»), si cambia. Resta in `localStorage`, chiave `casa.entro`;
+   - **Luci**: le schede dei piani ferme in alto mentre si scorre, e le righe con l'interruttore. La riga di un dimmer apre «Regola», ora solo per la luminosità;
+   - le tapparelle non compaiono più nella Casa né in «Regola» (restano nell'elenco delle Shelly in Impostazioni), e la versione di prova non le ha più;
+   - sullo schermo largo (≥ 900 punti) la casa a piani tagliati a sinistra e, a destra, le stesse carte e le luci.
+   - `flutter analyze` pulito, `flutter test` 40 verdi; provato nel browser con la versione di prova: telefono chiaro e scuro, il foglio di «Entro in casa», le due azioni con i loro messaggi, Impostazioni, il tablet.
+11. **La barra in alto dell'iPhone** (14/12, un'altra sessione, finita qui). Per l'app aggiunta alla schermata Home di un iPhone con la Dynamic Island: la striscia dietro l'orologio prende lo sfondo del tema in uso e cambia con il tema; la pagina finisce sopra l'indicatore Home (`viewport-fit=cover` e gli spazi `env(safe-area-inset-*)` passati a Flutter); in `web/index.html` niente più `black-translucent`. Codice in `casa_app/lib/ui/system_bars*.dart`, test in `casa_app/test/system_bars_test.dart`. Provato nel browser: «Automatico» con il telefono scuro e chiaro, il cambio di tema dall'app, 34 punti di indicatore Home simulati (la fine della pagina sale di 34). Su un iPhone vero non è provato.
+
+## File
+
+| File | Cos'è |
+|---|---|
+| `canvas/project/canvas.json` | Indice del canvas: 6 schermate, uguale a quello pubblicato. |
+| `canvas/project/*.dc.html` | Le schermate, identiche a quelle pubblicate (`Main` = Casa, `Stanza`, `Shelly`, `ShellyStanza`, `Accesso`, `Tablet`). Se le modifichi nel canvas a mano, queste copie restano indietro. |
+| `casa3d/src/embed.js` | Sorgente del modulo 3D. |
+| `casa3d/src/data.js`, `casa3d/src/parete.json` | Copie identiche di quelle di `Casa su tre piani 3D/sorgenti/src` all'11/12/2026. Se il modello cambia, vanno ricopiate. |
+| `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (635 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
+| `casa3d/dist/test.html` | Pagina di prova con cinque viste diverse e alcuni pulsanti. |
+| `casa3d/dist/vista.html` | Una sola casa a tutta pagina, con gli attributi presi dall'indirizzo: `vista.html?view=floor&floor=1&lit=soggiorno:1`. Comoda per guardare i dettagli. |
+| `casa3d/plastico/` | Il sorgente e il modulo compilato della versione «plastico bianco», prima della resa realistica. |
+| `casa3d/package.json`, `casa3d/pnpm-lock.yaml` | Dipendenze: three 0.187, esbuild 0.28. |
+| `../.claude/launch.json` | Nuovo: configurazione «casa3d-prova», serve `design/casa3d/dist` sulla porta 8765. |
+
+## Come si usa il modulo
+
+```html
+<script src="casa3d.js"></script>
+<canvas data-casa3d="1" data-view="floor" data-floor="1" data-lit="soggiorno:1,camera-retro:0.6"
+        style="display:block;width:100%;height:320px"></canvas>
+```
+
+| Attributo | Valori |
+|---|---|
+| `data-view` | `out` (esterno), `all` (tutta la casa), `floor` (un piano), `room` (una stanza) |
+| `data-floor` | `0`, `1`, `2` per la vista `floor` |
+| `data-room` | id della stanza per la vista `room` (gli stessi di casa-server: `cucina`, `camera-retro`…) |
+| `data-select` | stanza da contornare senza spostare la telecamera; vuoto: nessuna |
+| `data-lit` | stanze accese e quanto: `soggiorno:1,camera-retro:0.6` |
+| `data-dark` | `true` per il tema sera |
+| `data-bg` | colore di fondo della pagina, così la casa ci si appoggia senza bordo |
+| `data-fit` | distanza della telecamera: `1` come nel modello, sotto 1 più vicina (nell'app: 0,92 da fuori e per un piano) |
+| `data-labels`, `data-controls`, `data-zoom` | `false` per togliere nomi, rotazione o zoom con la rotella |
+| `data-rooms` | stanze che possono accendersi, preparate subito: `autorimessa,cucina,soggiorno,camera-retro` |
+
+Al tocco su una stanza il clic porta `event.casaRoom`, il canvas riceve `data-pick` e parte l'evento `casa3d:pick` con `detail.room`. Basta cambiare gli attributi e il modello si aggiorna da solo.
+
+## Come ricompilare e provare
+
+```powershell
+cd design\casa3d
+pnpm install
+.\node_modules\.bin\esbuild src/embed.js --bundle --minify --format=iife --target=es2020 --legal-comments=none "--banner:js=/*! Casa 3D - three.js r187, MIT License, Copyright 2010-2026 three.js authors */" --outfile=dist/casa3d.js
+```
+
+Per la prova: in Claude Code avvia «casa3d-prova» e apri `test.html`, oppure `python -m http.server 8765 --directory dist`. Aperta direttamente come file, la pagina non esegue gli script.
+
+Dopo una ricompilazione, `casa3d.js` va ricaricato sul canvas: cambia l'indirizzo `/_blob/…`, che sta nel `<head>` di tutte e sei le schermate.
+
+## Da fare
+
+- [x] Pubblicare `canvas/project/canvas.json` sul canvas.
+- [x] **Casa** (`Main.dc.html`, telefono 390 × 844, interattiva).
+- [x] **Stanza** (`Stanza.dc.html`): Casa aperta sulla Camera sul retro, dimmer al 60%.
+- [x] **Shelly e stanze** (`Shelly.dc.html`) e, in più, **Scegli la stanza di una luce** (`ShellyStanza.dc.html`).
+- [x] **Accesso** (`Accesso.dc.html`).
+- [x] **Tablet a muro, di sera** (`Tablet.dc.html`, pagina 1280 × 800).
+- [x] Rendere la casa più naturale e meno pixelata (punto 6).
+- [ ] Aprire il canvas e guardare che il modello 3D compaia in tutte le schermate, con la resa nuova, e che il tocco su una stanza funzioni con Play.
+- [x] Portare il modulo nell'app Flutter (web) e collegarlo alle luci: fatto in `casa_app`, provato nel browser con la versione di prova il 14/12 (punto 7).
+- [ ] Se serve il canvas allineato all'app: caricare il `casa3d.js` nuovo sul canvas e cambiare il `/_blob/…` nelle sei schermate.
+- [ ] Nell'Accesso del canvas la frase dice ancora «Entra con l'account FitAI…». Dal 14/12 l'app usa gli account del Raspberry e dice «Entra con il tuo account di casa…».
+- [ ] Il canvas «App Casa con la casa 3D» mostra ancora la grafica di prima (grafite, Barlow, ambra): dal 14/12 l'app segue la proposta 6 «Sistem» (punto 8) e, sul telefono, la bozza A con le carte (punto 10).
+- [ ] Quando casa-server li saprà comandare: cancello, scene («Sera»), automazioni e tonalità della luce, come nella proposta 6. Con le scene sul server, «Entro in casa» potrà essere la stessa su tutti i telefoni (oggi la scelta delle luci è di ciascun telefono).
+- [x] Scegliere una delle tre bozze del punto 9: scelta la A, nell'app con le carte (punto 10).
+- [ ] Provare l'app con le Shelly vere, dopo averla copiata sul Raspberry (README, «Aggiornare»).
+- [ ] Sull'iPhone vero, dopo aver tolto e rimesso l'app nella schermata Home: la striscia dietro l'orologio ha il colore del tema e cambia con il tema; la fine della Casa resta sopra l'indicatore Home (punto 11).
+
+### Dati di esempio previsti
+
+| Stanza | Luce | Stato |
+|---|---|---|
+| Autorimessa | Luce garage | spenta |
+| Cucina | Tapparella | ferma al 50% |
+| Soggiorno | Lampadario | spento |
+| Soggiorno | Faretti | accesi, 42 W |
+| Camera sul retro | Lampada (dimmer) | accesa al 60% |
+
+In più, la Shelly del Portico non risponde.
+
+### Colori e caratteri
+
+Dal 14/12 l'app usa quelli della proposta 6 «Sistem» (punto 8, `casa_app/lib/theme.dart`). Questi sotto sono quelli del canvas.
+
+| | Chiaro | Sera |
+|---|---|---|
+| Fondo | `#f6f4f0` | `#131517` |
+| Carte | `#ffffff` | `#1c1f22` |
+| Testo | `#1b1d20` | `#ecebe7` |
+| Testo secondario | `#5b6066` | `#a4a7ac` |
+| Linee | `#e3ded5` | `#2b2e32` |
+| Ambra (luce accesa) | `#e3a13b`, testo `#8a5a12` | `#f0b453`, testo `#f2c26b` |
+
+Carattere: Barlow 400, 500, 600 e 700, lo stesso del modello 3D.
+
+## Note
+
+- Dal 14/12 SmartHome ha un repository git suo, su GitHub: https://github.com/CristiPerciun/SmartHome (privato, ramo `main`). Restano fuori `backup/`, le dipendenze e `design/claude-skills.tgz` (vedi `.gitignore`).
+- Dal 14/12 l'accesso non usa più Firebase: gli account stanno sul Raspberry, in `casa-server/data/casa.db`, e si gestiscono con `utenti.py` (README, «Account»). Le schermate non cambiano, solo la frase dell'Accesso e, a sessione chiusa, la pagina «Accesso scaduto» con «Entra di nuovo».
+- La cartella temporanea dove ho lavorato può essere cancellata, qui c'è tutto. Fa eccezione `node_modules`: si rifà con `pnpm install`.
