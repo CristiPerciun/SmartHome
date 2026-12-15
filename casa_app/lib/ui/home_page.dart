@@ -11,6 +11,7 @@ import '../api.dart';
 import '../house.dart';
 import '../models.dart';
 import '../state/auth.dart';
+import '../state/focus.dart';
 import '../state/home.dart';
 import '../state/settings.dart';
 import '../state/view.dart';
@@ -221,13 +222,17 @@ class _House extends ConsumerWidget {
     final prepare = ref.watch(roomGroupsProvider.select((g) => [for (final x in g) x.room.id].join(',')));
     // la scheda di un piano apre quel piano; «Casa» e «Fuori» guardano la casa intera
     final level = ref.watch(floorFilterProvider.select((f) => f.level));
+    // una luce appena accesa, spenta o regolata: la casa va sulla sua stanza, poi torna da sola (focus.dart)
+    final focus = ref.watch(focusRoomProvider);
     return House3D(
-      camera: level != null ? HouseCamera.floor : (wide ? HouseCamera.all : HouseCamera.out),
-      floor: level,
+      camera: focus != null ? HouseCamera.room : (level != null ? HouseCamera.floor : (wide ? HouseCamera.all : HouseCamera.out)),
+      floor: focus != null ? null : level,
+      room: focus,
+      select: focus,
       lit: litAttribute(levels),
       background: c.bgApp,
       dark: c.dark,
-      fit: wide || level != null ? null : 0.9,
+      fit: wide || level != null || focus != null ? null : 0.9,
       labels: wide || level != null,
       prepare: prepare.isEmpty ? const [] : prepare.split(','),
       onPick: (id) {
