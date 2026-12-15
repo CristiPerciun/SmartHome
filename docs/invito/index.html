@@ -7,11 +7,12 @@
     Il nome arriva solo dal link, così in questo repository pubblico non c'è il nome di nessuno.
 
     Su iPhone una pagina non può installare un'app da sé: Safari non ha un comando per «Aggiungi alla
-    schermata Home» e il foglio di navigator.share() non ha quella voce. Il tasto apre i passaggi di
-    Safari, scritti per il telefono che apre la pagina, con una freccia verso il tasto da toccare.
-    iOS 26 (provato su un iPhone): «•••» in basso a destra → Condividi → Visualizza altro →
-    Aggiungi alla schermata Home → Aggiungi. Fino a iOS 18: Condividi nella barra in basso → scorrere
-    fino ad Aggiungi alla schermata Home → Aggiungi.
+    schermata Home» e il foglio di navigator.share() non ha quella voce. Il tasto apre i passaggi del
+    browser che ha aperto la pagina, scritti per la sua versione di iOS. «Condividi» sta in posti
+    diversi: con iOS 26 Safari lo tiene nel menu «•••» in basso a destra (la freccia lo indica),
+    Chrome accanto all'indirizzo. Il foglio che si apre è quello di iOS, uguale per tutti: con iOS 26
+    «Aggiungi alla schermata Home» è sotto «Visualizza altro» (provato da Chrome su un iPhone), poi
+    Aggiungi. Fino a iOS 18: Condividi → scorrere fino ad Aggiungi alla schermata Home → Aggiungi.
     Su Android, e sui computer con Chrome o Edge, il tasto installa davvero l'app (beforeinstallprompt).
 
     L'app si può aggiungere alla schermata Home direttamente da qui: il manifest è quello dell'app
@@ -363,21 +364,24 @@
             </div>
           </div>
         </li>
-        <li data-step="more" data-safari-min="26"></li>
+        <li data-step="more" data-ios-min="26"></li>
         <li data-step="add"></li>
         <li data-step="confirm"></li>
       </ol>
 
-      <!-- Chrome, Firefox o Edge su iPhone -->
+      <!-- Chrome, Firefox o Edge su iPhone: «Condividi» è accanto all'indirizzo, poi il foglio di iOS
+           come in Safari. La nota sotto «Aggiungi alla schermata Home» serve solo se la pagina non ha
+           capito che è iOS 26: con «Visualizza altro» tra i passaggi lo script la toglie. -->
       <ol class="steps" data-for="ios-other">
         <li>
           <div>
-            <p>Tocca il tasto <strong>Condividi</strong> del browser: in Chrome è in alto a destra, vicino all'indirizzo.</p>
+            <p>Tocca il tasto <strong>Condividi</strong> del browser, accanto all'indirizzo.</p>
             <div class="mock" aria-hidden="true">
               <span class="ios-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M8.5 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5"/></svg></span>
             </div>
           </div>
         </li>
+        <li data-step="more" data-ios-min="26"></li>
         <li data-step="add" data-sub="Non c'è? Tocca prima «Visualizza altro»."></li>
         <li data-step="confirm"></li>
       </ol>
@@ -491,8 +495,10 @@
       try { nome = (new URLSearchParams(location.search).get('nome') || '').trim().slice(0, 40); } catch (e) {}
       if (nome) document.getElementById('title').textContent = 'Ciao ' + nome + '!';
 
-      // Che telefono e che browser. iOS 26 tiene ferma la versione di iOS nello user agent,
-      // ma «Version/26» di Safari cambia: è quella che dice dov'è «Condividi».
+      // Che telefono e che browser. Da iOS 26 lo user agent tiene ferma la versione di iOS (18_6),
+      // ma «Version/26» di Safari cambia. Chrome e gli altri browser non hanno «Version/»: per loro
+      // conta che cosa sa fare la pagina. Su iPhone usano tutti il WebKit di iOS, e l'ancoraggio CSS
+      // con le animazioni legate allo scorrimento arriva solo con iOS 26 (Safari 26.0).
       var ua = navigator.userAgent || '';
       var iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
       var iOS = /iPhone|iPod/.test(ua) || iPad;
@@ -501,8 +507,12 @@
         (iOS && !/Safari\//.test(ua));
       var otherIOSBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|YaBrowser/.test(ua);
       var safariVersion = parseInt((ua.match(/Version\/(\d+)/) || [])[1] || '0', 10);
+      var uaVersion = parseInt((ua.match(/OS (\d+)_\d/) || [])[1] || '0', 10);
+      var webkit26 = false;
+      try { webkit26 = CSS.supports('anchor-name', '--a') && CSS.supports('animation-timeline', 'scroll()'); } catch (e) {}
+      var iosVersion = Math.max(safariVersion, uaVersion, webkit26 ? 26 : 0);
       var platform = iOS
-        ? (inApp ? 'inapp' : otherIOSBrowser ? 'ios-other' : iPad ? 'ipad' : safariVersion >= 26 ? 'ios26' : 'ios')
+        ? (inApp ? 'inapp' : otherIOSBrowser ? 'ios-other' : iPad ? 'ipad' : iosVersion >= 26 ? 'ios26' : 'ios')
         : (android ? 'android' : 'desktop');
       root.setAttribute('data-platform', platform);
 
@@ -510,7 +520,7 @@
         ios26: ["Installa Casa sull'iPhone", "Niente App Store: Casa si aggiunge alla schermata Home e si apre come un'app."],
         ios: ["Installa Casa sull'iPhone", "Niente App Store: Casa si aggiunge alla schermata Home e si apre come un'app."],
         ipad: ["Installa Casa sull'iPad", "Niente App Store: Casa si aggiunge alla schermata Home e si apre come un'app."],
-        'ios-other': ['Installa Casa', 'Niente App Store: Casa si aggiunge alla schermata Home. Con Safari è più semplice.'],
+        'ios-other': ['Installa Casa', "Niente App Store: Casa si aggiunge alla schermata Home e si apre come un'app."],
         inapp: ['Apri in Safari per installare', "Questa pagina è aperta dentro un'altra app: per installare Casa serve Safari."],
         android: ['Installa Casa', "Niente Play Store: Casa si installa dal browser e si apre come un'app."],
         desktop: ['Apri Casa', "Per installarla sull'iPhone, apri questo link dal telefono."]
@@ -536,20 +546,20 @@
       var shared = document.querySelectorAll('li[data-step]');
       for (var j = 0; j < shared.length; j++) {
         var step = shared[j];
-        var min = parseInt(step.getAttribute('data-safari-min') || '0', 10);
-        if (safariVersion < min) { step.parentNode.removeChild(step); continue; }
+        var min = parseInt(step.getAttribute('data-ios-min') || '0', 10);
+        if (iosVersion < min) { step.parentNode.removeChild(step); continue; }
         var template = document.getElementById('step-' + step.getAttribute('data-step'));
         step.appendChild(template.content.cloneNode(true));
-        if (step.hasAttribute('data-sub')) {
+        // Dopo «Visualizza altro» la voce c'è già, senza scorrere, e la nota per chi non la trova
+        // non serve più.
+        var before = step.previousElementSibling;
+        var afterMore = step.getAttribute('data-step') === 'add' && !!before && before.getAttribute('data-step') === 'more';
+        if (afterMore) step.querySelector('p').textContent = 'Poi tocca';
+        if (step.hasAttribute('data-sub') && !afterMore) {
           var sub = document.createElement('span');
           sub.className = 'sub';
           sub.textContent = step.getAttribute('data-sub');
           step.firstElementChild.appendChild(sub);
-        }
-        // Dopo «Visualizza altro» la voce c'è già, senza scorrere.
-        var before = step.previousElementSibling;
-        if (step.getAttribute('data-step') === 'add' && before && before.getAttribute('data-step') === 'more') {
-          step.querySelector('p').textContent = 'Poi tocca';
         }
       }
 
