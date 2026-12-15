@@ -81,6 +81,14 @@
    - **Strisce LED** (`LED` in `design/casa3d/src/data.js`, dal disegno a mano dell'utente): soggiorno sulla parete sinistra (dimmer «LED sala»), cucina sulla parete di fondo e su quella sinistra (Plus 2PM, «LED cucina 1» e «2»). Un profilo luminoso sotto il soffitto e la luce che scende sulla parete, accesi con la stanza.
    - **Zoom con due dita** sugli schermi touch (`data-zoom="pinch"`); con il mouse la rotella continua a far scorrere la pagina.
    - **Passaggi fluidi** tra «Casa» e i piani: un taglio orizzontale scorre tra il soffitto del piano e il tetto (i piani sopra spariscono dall'alto o ricrescono dal basso, niente comparse di colpo), la telecamera vola lungo un arco in 1,1 s, e dopo il primo fotogramma i materiali dei piani nascosti si preparano in background (`compileAsync`), così il primo passaggio non scatta. Il taglio resta sempre acceso e fermo in alto quando non serve: accenderlo e spegnerlo ricompilerebbe tutti i materiali.
+
+13. **Passaggi che partono da quello che si vede** (15/12, mattina). Al tocco di una scheda l'immagine cambiava subito. Cause: il piano di sopra tornava visibile e la sua ombra cadeva di colpo sul piano guardato (il taglio non toglieva le ombre); il taglio unico, orizzontale per tutta la casa, si portava via subito la cima della scala del piano di sotto; pareti trasparenti, luci e nomi partivano subito verso la vista nuova. Ora:
+   - ogni piano ha il suo taglio, più uno per il giardino, e il taglio porta via anche le ombre: un passaggio taglia o ricostruisce solo i piani che cambiano, uno dopo l'altro, e lascia interi gli altri;
+   - telecamera, tagli, pareti trasparenti, luci, nomi, contorno della stanza e bordo sfumato vanno insieme dal valore che hanno in quel momento a quello della vista nuova: il primo fotogramma del passaggio è uguale all'ultimo prima del tocco;
+   - luci e nomi del piano sotto se ne vanno prima che compaia la soletta di sopra e tornano quando è sparita (la luce la attraverserebbe, i nomi sono disegnati sopra tutto);
+   - curva del movimento più dolce (smootherstep, 1,2 s): a metà va a circa metà della velocità di prima;
+   - un tocco durante un passaggio non ferma la telecamera: il movimento nuovo prende il posto di quello in corso e ne tiene la velocità.
+   - Misura (60 fotogrammi al secondo simulati, quota di pixel che cambia da un fotogramma al successivo): primo fotogramma dopo il tocco 0% in tutti i passaggi, prima fino al 7,5%; il massimo a metà movimento è più basso di circa un terzo. Nella demo a misura di telefono il canvas resta lo stesso al cambio scheda: il lato Flutter non andava cambiato.
 ## File
 
 | File | Cos'è |
@@ -89,7 +97,7 @@
 | `canvas/project/*.dc.html` | Le schermate, identiche a quelle pubblicate (`Main` = Casa, `Stanza`, `Shelly`, `ShellyStanza`, `Accesso`, `Tablet`). Se le modifichi nel canvas a mano, queste copie restano indietro. |
 | `casa3d/src/embed.js` | Sorgente del modulo 3D. |
 | `casa3d/src/data.js`, `casa3d/src/parete.json` | Copie identiche di quelle di `Casa su tre piani 3D/sorgenti/src` all'11/12/2026. Se il modello cambia, vanno ricopiate. |
-| `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (635 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
+| `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (642 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
 | `casa3d/dist/test.html` | Pagina di prova con cinque viste diverse e alcuni pulsanti. |
 | `casa3d/dist/vista.html` | Una sola casa a tutta pagina, con gli attributi presi dall'indirizzo: `vista.html?view=floor&floor=1&lit=soggiorno:1`. Comoda per guardare i dettagli. |
 | `casa3d/plastico/` | Il sorgente e il modulo compilato della versione «plastico bianco», prima della resa realistica. |

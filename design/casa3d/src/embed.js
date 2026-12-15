@@ -10,6 +10,9 @@
 //   data-fit     camera distance factor (1 = as on the model page, below 1 = closer)
 // A tap on a room (from outside: on a lit window) puts its id in event.casaRoom of the click and in canvas.dataset.pick,
 // and fires a bubbling "casa3d:pick" event with detail.room.
+// View changes start from what is drawn at that moment (also in the middle of another move) and move everything
+// together to the new view: camera, the floors cut away or rebuilt one after the other (each floor has its own cut,
+// shadows included), see-through walls, lamps, names, outline and the faded bottom edge.
 // Speed: a canvas found on the page is built right after the page's next paint (the app shows its cards first) and fades
 // in with its first frame; on touch screens no MSAA on sharp screens, at most 2x pixels and a 1024 shadow map.
 import * as THREE from 'three';
@@ -220,7 +223,9 @@ for (const r of ROOMS) {
   const xs = r.poly.map((p) => p[0]), ys = r.poly.map((p) => p[1]);
   BB[r.id] = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// moves: no jerk anywhere (smootherstep), half as fast in the middle as a cubic in-out
+const ease = (t) => t * t * t * (t * (6 * t - 15) + 10);
+const smooth01 = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const layU = (l) => (l >= 0 && l <= 2 ? [(l - 1) * GAP, -LEVELS[l].z / 100] : [0, 0]);
 function lampPoint(id) {
   const r = ROOMS.find((q) => q.id === id);
@@ -262,21 +267,22 @@ function create(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  // a horizontal cut that slides between the floors while the view changes; always on and parked high when still,
-  // because switching clipping on or off would rebuild every material and the move would stutter
-  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
-  renderer.clippingPlanes = [cutPlane];
-  // during a move the cut leans a little (back side first): a flat floor is then uncovered by an edge running
-  // across it instead of appearing in one frame; at both ends of the move it is level, exactly at a ceiling
-  const CUT_TILT = -0.16, CUT_ZC = Z(583);
-  function setCut(h, a) {
-    cutPlane.normal.set(0, -Math.cos(a), Math.sin(a));
-    cutPlane.constant = Math.cos(a) * h - Math.sin(a) * CUT_ZC; // kept: y <= h + tan(a) * (z - CUT_ZC)
+  // every floor has its own horizontal cut, the garden one more: a move between views cuts away or rebuilds only the
+  // floors that change and leaves the others whole (the stair of a floor reaches into the slab above). The cuts take
+  // the shadows with them and are always on, parked high when still: switching clipping on or off would rebuild every
+  // material and the move would stutter
+  renderer.localClippingEnabled = true;
+  const CUT_KEYS = [0, 1, 2, 3, 'site'];
+  const CUTS = {};
+  for (const k of CUT_KEYS) CUTS[k] = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
+  // while a floor is being cut its cut leans a little: a flat floor is then uncovered by an edge running across it
+  // instead of appearing in one frame; it is level when it starts and when it ends
+  const CUT_TILT = -0.2, CUT_ZC = Z(583), CUT_HALF = 5.9;
+  function setCut(pl, h, a) {
+    pl.normal.set(0, -Math.cos(a), Math.sin(a));
+    pl.constant = Math.cos(a) * h - Math.sin(a) * CUT_ZC; // kept: y <= h + tan(a) * (z - CUT_ZC)
   }
-  function parkCut() {
-    cutPlane.normal.set(0, -1, 0);
-    cutPlane.constant = 1000;
-  }
+  const parkCut = (pl) => setCut(pl, 1000, 0);
   const scene = new THREE.Scene();
   // soft light from all around, as in a bright room: what makes the surfaces read as real
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -616,7 +622,11 @@ function create(canvas) {
       const L = Math.hypot(x2 - x1, y2 - y1), nx = (sa > 0 ? -1 : 1) * (y2 - y1) / L * 7, ny = (sa > 0 ? 1 : -1) * (x2 - x1) / L * 7;
       return prism([[x1, y1], [x2, y2], [x2 + nx, y2 + ny], [x1 + nx, y1 + ny]], zf + 0.6, zf + 1.6);
     });
-    const outline = new THREE.Mesh(merge(ring), penMat);
+    // its own copy of the pen: the outline fades in and out
+    const pen = penMat.clone();
+    pen.transparent = true;
+    pen.opacity = 0;
+    const outline = new THREE.Mesh(merge(ring), pen);
     outline.visible = false;
     const grp = new THREE.Group();
     grp.add(mesh, outline);
@@ -625,12 +635,56 @@ function create(canvas) {
     floors.push(mesh);
   }
 
+  // which cuts each thing follows: its floor's, and the garden's for the garden. A material that two floors share (the
+  // stair) gets a copy, so that each floor is cut on its own. The lowest and highest point of each floor set its cuts
+  const SPAN = {};
+  {
+    const owner = new Map();
+    const bx = new THREE.Box3();
+    for (const ob of tagged) {
+      const u = ob.userData, keys = [];
+      if (u.lvl >= 0 && u.lvl <= 3) keys.push(u.lvl);
+      if (u.site) keys.push('site');
+      const planes = keys.map((key) => CUTS[key]), sig = keys.join();
+      ob.updateMatrixWorld(true);
+      bx.setFromObject(ob);
+      for (const key of keys) {
+        const sp = SPAN[key] || (SPAN[key] = [Infinity, -Infinity]);
+        sp[0] = Math.min(sp[0], bx.min.y);
+        sp[1] = Math.max(sp[1], bx.max.y);
+      }
+      ob.traverse((m) => {
+        if (!m.isMesh) return;
+        const own = (mat) => {
+          if (owner.has(mat) && owner.get(mat) !== sig) mat = mat.clone();
+          owner.set(mat, sig);
+          mat.clippingPlanes = planes;
+          mat.clipShadows = true;
+          return mat;
+        };
+        m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+      });
+    }
+    for (const key of CUT_KEYS) if (!SPAN[key]) SPAN[key] = [0, 0];
+  }
+
   const st = { mode: 'out', floor: null, room: null, select: null };
   let ex = 0, tween = null, userMoved = false, hover = null, raf = 0, until = 0, alive = true, firstShown = false;
-  // while moving between a floor and the whole house: the top floor drawn (3 = with the roof) and the cut, from
-  // where it was to where it goes (h height, a lean) and where it is now
-  let lift = null;
   let tweenK = 0; // how far the running move is, 0..1 (eased)
+  const tmpT = new THREE.Vector3(), tmpP = new THREE.Vector3();
+  // where a move puts the camera at moment k (0..1); returns how far the floors are side by side
+  function poseAt(tw, k, T, P) {
+    T.lerpVectors(tw.fT, tw.tT, k);
+    arc.set(tw.sA.radius * Math.pow(tw.sB.radius / tw.sA.radius, k), tw.sA.phi + (tw.sB.phi - tw.sA.phi) * k, tw.sA.theta + tw.dTh * k);
+    P.setFromSpherical(arc).add(T);
+    return tw.fE + (tw.tE - tw.fE) * k;
+  }
+  // which cuts are drawn: a floor whole, or being cut while a move lists it in mv.cuts[key] = { from, to (heights),
+  // a0 (lean at the start), s0..s1 (its part of the move), p (how far it is) }; cutH, cutA: where those cuts are now
+  const lv = { 0: true, 1: true, 2: true, 3: true, site: true };
+  const lvNow = (key) => lv[key];
+  const cutH = {}, cutA = {};
+  let mv = null;
   const arc = new THREE.Spherical();
   canvas.style.opacity = '0';
   const th = () => (o.dark ? THEMES.dark : THEMES.light);
@@ -670,46 +724,56 @@ function create(canvas) {
       scene.add(mesh);
     }
   }
-  // how much of floor f is drawn now, 0..1: while the cut moves it decides (lamps and names follow it)
-  function presence(f) {
-    if (f < 0 || st.mode === 'all') return 1;
-    if (lift) return THREE.MathUtils.clamp((lift.h - M(LEVELS[f].z + 30)) / 1.2, 0, 1);
-    return st.mode === 'out' || f <= st.floor ? 1 : 0;
+  // how much of floor L stands, 0..1 (its walls, not its slab): its lamps never shine more than that
+  function presL(L) {
+    if (!(L >= 0 && L <= 3)) return 1;
+    if (mv && mv.cuts[L] && L <= 2) return THREE.MathUtils.clamp((cutH[L] - M(LEVELS[L].z + 30)) / 1.2, 0, 1);
+    return lv[L] ? 1 : 0;
   }
-  // a floor other than the one looked at: its lamps and names only fade, and only as the cut covers it from
-  // above (going up) or takes it away (going down), so nothing changes before the move does; still, they are off
-  function fadeOnly(f, cur) {
-    if (!lift) return 0;
-    return Math.min(cur, f < st.floor ? 1 - presence(f + 1) : presence(f));
-  }
-  // a lamp: from outside every lit window; over a floor that floor's
-  function lampWanted(f, cur) {
-    if (f < 0 || st.mode === 'all') return 1;
-    if (st.mode === 'out') return presence(f);
-    return f === st.floor ? presence(f) : fadeOnly(f, cur);
+  // what a lamp and the names of a floor show when still, in the current view
+  const lampBase = (f) => (st.mode === 'out' || st.mode === 'all' || f === st.floor ? 1 : 0);
+  const labelBase = (f) => (o.labels && (st.mode === 'all' || (st.mode === 'floor' && f === st.floor)) ? 1 : 0);
+  // a name when still: on with its floor, unless the floor above covers it (floors side by side do not)
+  function labelRest(f, lb, exv, drawn) {
+    const above = f + 1 <= 3 && drawn(f + 1) ? 1 : 0;
+    return lb * (1 - above * (1 - exv)) * (drawn(f) ? 1 : 0);
   }
   function placeLabels() {
     const cur = camera.position.clone().sub(controls.target);
     const az = Math.atan2(cur.x, cur.z);
     let moving = false;
     for (const id in RM) {
-      const mesh = RM[id].label;
+      const x = RM[id], f = x.r.f;
+      let op;
+      // during a move from what it showed to what it will show, in its own part of the move (see go)
+      if (tween && x.op1 !== undefined) op = x.op0 + (x.op1 - x.op0) * along(tweenK, x.ka, x.kb);
+      else {
+        // when still, a change of data-labels fades quickly
+        const want = labelBase(f);
+        if (x.lb === undefined || reduced || Math.abs(want - x.lb) < 0.01) x.lb = want;
+        else { x.lb += (want - x.lb) * 0.18; moving = true; }
+        op = labelRest(f, x.lb, ex, lvNow);
+      }
+      const mesh = x.label;
       if (!mesh) continue;
-      const f = mesh.userData.f;
-      // the names of the floor looked at fade in as it is uncovered; the others fade with the cut, and when names
-      // are switched off (to the whole house) they fade along with the camera's move
-      const m = mesh.material;
-      const over = st.mode === 'floor' || st.mode === 'room';
-      let want = 0;
-      if (o.labels && (st.mode === 'all' || (over && f === st.floor))) want = presence(f);
-      else if (o.labels && over) want = fadeOnly(f, m.opacity);
-      else if (tween) want = Math.min(m.opacity, 1 - tweenK);
-      if (Math.abs(want - m.opacity) > 0.01) { m.opacity += (want - m.opacity) * (reduced ? 1 : 0.18); moving = true; } else m.opacity = want;
-      mesh.visible = m.opacity > 0.01;
+      mesh.material.opacity = op;
+      mesh.visible = op > 0.01;
       if (!mesh.visible) continue;
       const [dx, dz] = layU(f);
       mesh.position.set(mesh.userData.x + dx * ex, mesh.userData.y + dz * ex, mesh.userData.z);
       mesh.rotation.y = az;
+    }
+    return moving;
+  }
+  // the outline of the selected room fades in and out
+  function stepOutlines() {
+    let moving = false;
+    for (const id in RM) {
+      const x = RM[id], m = x.outline.material, want = id === st.select ? 1 : 0;
+      if (tween && x.ol1 !== undefined) m.opacity = x.ol0 + (x.ol1 - x.ol0) * tweenK;
+      else if (reduced || Math.abs(want - m.opacity) < 0.01) m.opacity = want;
+      else { m.opacity += (want - m.opacity) * 0.2; moving = true; }
+      x.outline.visible = m.opacity > 0.01;
     }
     return moving;
   }
@@ -742,11 +806,9 @@ function create(canvas) {
     for (const id in LP) {
       const s = LP[id];
       if (Math.abs(s.cur - s.level) > 0.004) { s.cur += (s.level - s.cur) * (reduced ? 1 : 0.16); moving = true; } else s.cur = s.level;
-      // on with its floor, and faded: a move never switches a lamp at once
-      const want = lampWanted(s.f, s.vis === undefined ? 1 : s.vis);
-      if (s.vis === undefined) s.vis = want;
-      if (Math.abs(want - s.vis) > 0.004) { s.vis += (want - s.vis) * (reduced ? 1 : 0.14); moving = true; } else s.vis = want;
-      const shown = s.vis;
+      // on with its floor; during a move from what it showed to what it will show, in its own part of the move (see go)
+      s.base = tween && s.b1 !== undefined ? s.b0 + (s.b1 - s.b0) * along(tweenK, s.ka, s.kb) : lampBase(s.f);
+      const shown = s.base * presL(s.f);
       s.light.intensity = shown * s.cur * t.lamp;
       const [dx, dz] = layU(s.f);
       s.light.position.set(X(s.p.x) + dx * ex, M(s.p.z) + dz * ex, Z(s.p.y));
@@ -785,13 +847,16 @@ function create(canvas) {
     st.room = mode === 'room' ? room : null;
     st.select = o.select === null ? st.room : (o.select || null);
   }
+  // drawn when still in the current view: from outside everything, the floors side by side without roof and garden,
+  // over a floor (or in a room) that floor and those under it, with the garden
+  function restLv(key) {
+    if (st.mode === 'all') return key !== 3 && key !== 'site';
+    if (st.mode === 'out' || key === 'site') return true;
+    return key <= st.floor;
+  }
   function visibleFor(ob) {
-    const L = ob.userData.lvl;
-    if (st.mode === 'all') return L >= 0 && L <= 2 && !ob.userData.site;
-    if ((L === 3 || ob.userData.site) && ex > 0.01) return false;
-    if (st.mode === 'out') return true;
-    // while the cut slides, the floors it is cutting stay drawn
-    return L <= (lift ? lift.top : st.floor);
+    const u = ob.userData;
+    return (!(u.lvl >= 0 && u.lvl <= 3) || lv[u.lvl]) && (!u.site || lv.site);
   }
   function frame(bb, zf, polar, lift = 0.4) {
     const target = new THREE.Vector3(X((bb.x0 + bb.x1) / 2), M(zf) + lift, Z((bb.y0 + bb.y1) / 2));
@@ -859,54 +924,187 @@ function create(canvas) {
   // fade that edge into the page; in a room and in the whole house it is not cut, so the canvas goes back
   // to plain once the camera is there
   const fades = (mode) => mode === 'out' || mode === 'floor';
-  function edgeFade() {
-    const m = fades(st.mode) ? 'linear-gradient(to bottom, #000 76%, transparent 100%)' : '';
+  // how much the bottom edge fades into the page, 0..1; during a move it follows the camera
+  let maskNow = -1, mask0 = 0, mask1 = 0;
+  function setMask(v) {
+    if (Math.abs(v - maskNow) < 0.002) return;
+    maskNow = v;
+    const m = v < 0.002 ? '' : `linear-gradient(to bottom, #000 76%, rgba(0, 0, 0, ${(1 - v).toFixed(3)}) 100%)`;
     canvas.style.maskImage = m;
     canvas.style.webkitMaskImage = m;
   }
   function applyVisibility() {
     for (const ob of tagged) ob.visible = visibleFor(ob);
-    for (const id in RM) RM[id].outline.visible = id === st.select;
     paintRooms();
   }
-  // the highest floor a view shows: 3 from outside (roof included), null for the floors side by side
-  const topOf = () => (st.mode === 'out' ? 3 : st.mode === 'all' ? null : st.floor);
-  // height of the cut that leaves floor `top` whole: just over its ceiling, or over the roof
-  const cutAt = (top) => (top >= 3 ? M(870) + 0.4 : M(LEVELS[top].z + LEVELS[top].h) + 0.02);
+  // the height of a cut that leaves its floor whole (just over everything on it) or hidden (under it, with room to
+  // spare: while a floor is rebuilt the names and lamps under it go out as its cut climbs there, before its slab shows);
+  // over the roof more room, so that its flat top is uncovered by the leaning edge and not in the last frames
+  const hiOf = (key) => SPAN[key][1] + (key === 3 ? 0.4 : 0.05), loOf = (key) => SPAN[key][0] - 0.35;
+  // where a floor's cut is at moment k of the move (0..1): height, lean, and how far along its own part of the move
+  function cutPose(c, k) {
+    const span = c.s1 - c.s0;
+    const q = span > 1e-6 ? THREE.MathUtils.clamp((k - c.s0) / span, 0, 1) : k >= c.s1 ? 1 : 0;
+    return [c.from + (c.to - c.from) * q, c.a0 * (1 - q) + CUT_TILT * Math.sin(Math.PI * q), q];
+  }
+  function stepCuts(k) {
+    for (const key of CUT_KEYS) {
+      const c = mv.cuts[key];
+      if (!c) continue;
+      const [h, a, q] = cutPose(c, k);
+      cutH[key] = h;
+      cutA[key] = a;
+      c.p = q;
+      // floors side by side are lowered to the ground, and their cut with them
+      setCut(CUTS[key], h + (key >= 0 && key <= 2 ? layU(key)[1] * ex : 0), a);
+    }
+  }
+  // when, during the move, the slab of floor K is first and last drawn, and when its walls stand 1.5 m high
+  function timings(cuts) {
+    const T = {};
+    for (const key of [0, 1, 2, 3]) {
+      const c = cuts[key];
+      if (!c) continue;
+      const slab = key <= 2 ? M(LEVELS[key].z - 30) : M(840), tall = key <= 2 ? M(LEVELS[key].z + 150) : Infinity;
+      const t = { slabIn: 1, slabOut: 0, up: 1, down: 1 };
+      let seenIn = false, seenUp = false, seenDown = false;
+      for (let i = 0; i <= 200; i++) {
+        const k = i / 200, [h, a] = cutPose(c, k);
+        if (h + Math.abs(Math.tan(a)) * CUT_HALF > slab - 0.02) {
+          if (!seenIn) { t.slabIn = k; seenIn = true; }
+          t.slabOut = Math.min(1, k + 0.005);
+        }
+        if (h >= tall && !seenUp) { t.up = k; seenUp = true; }
+        if (h < tall && !seenDown) { t.down = k; seenDown = true; }
+      }
+      T[key] = t;
+    }
+    return T;
+  }
+  // a thing that changes during a move does it in its own part [ka, kb] of it
+  const along = (k, ka, kb) => (kb - ka > 1e-3 ? smooth01((k - ka) / (kb - ka)) : k >= kb ? 1 : 0);
+  // a wall group of a floor being cut away stays as it is; one rebuilt from nothing is at once as it will be seen
+  function wallWay(u, cuts) {
+    let way = 'k';
+    for (const key of [u.lvl >= 0 && u.lvl <= 3 ? u.lvl : null, u.site ? 'site' : null]) {
+      const c = key === null ? null : cuts[key];
+      if (!c) continue;
+      if (c.to < c.from) return 'keep';
+      if (c.from <= loOf(key) + 1e-3) way = 'now';
+    }
+    return way;
+  }
+  const visibleEnd = (u) => (!(u.lvl >= 0 && u.lvl <= 3) || restLv(u.lvl)) && (!u.site || restLv('site'));
   function go(animate) {
-    // a move still running starts the next one from where it is now (cut, floors drawn, camera), not from its end
-    const moving = tween !== null && lift !== null;
-    const before = moving ? lift.top : topOf();
-    const hNow = moving ? lift.h : null, aNow = moving ? lift.a : 0;
+    // everything starts from what is drawn now, also in the middle of a move: the cuts where they are, the camera, the
+    // walls, lamps, names, outline and edge as they are seen; the first frame of the move is the last one before it
+    const hNow = {}, aNow = {};
+    for (const key of CUT_KEYS) {
+      const c = mv && mv.cuts[key];
+      if (c) [hNow[key], aNow[key]] = cutPose(c, tweenK);
+      else { hNow[key] = lv[key] ? hiOf(key) : loOf(key); aNow[key] = 0; }
+    }
     resolveView();
-    const after = topOf();
-    // from a floor to the whole house the floors above grow back from below, the other way they are cut away
-    // from the top: nothing appears or vanishes at once
-    const h0 = hNow ?? (before !== null ? cutAt(before) : 0);
-    lift = animate && !reduced && before !== null && after !== null && (before !== after || moving)
-      ? { top: Math.max(before, after), hFrom: h0, hTo: cutAt(after), aFrom: aNow, h: h0, a: aNow }
-      : null;
-    applyVisibility();
     const [t, p, e] = viewPose();
     if (animate && !reduced) {
+      // the floors that change are cut away from the top or rebuilt from the bottom, one after the other, each in its
+      // part of the move; the garden during the whole move
+      const cuts = {};
+      for (const key of CUT_KEYS) {
+        const to = restLv(key) ? hiOf(key) : loOf(key);
+        if (Math.abs(to - hNow[key]) > 1e-3) cuts[key] = { from: hNow[key], to, a0: aNow[key], s0: 0, s1: 1, p: 0 };
+      }
+      const fl = [0, 1, 2, 3].filter((key) => cuts[key]);
+      const order = [...fl.filter((key) => cuts[key].to < cuts[key].from).reverse(), ...fl.filter((key) => cuts[key].to > cuts[key].from)];
+      const total = order.reduce((sum, key) => sum + Math.abs(cuts[key].to - cuts[key].from), 0);
+      let acc = 0;
+      for (const key of order) {
+        cuts[key].s0 = acc / total;
+        acc += Math.abs(cuts[key].to - cuts[key].from);
+        cuts[key].s1 = acc / total;
+      }
+      mv = { cuts };
+      for (const key of CUT_KEYS) {
+        lv[key] = Boolean(cuts[key]) || restLv(key);
+        if (!cuts[key]) parkCut(CUTS[key]);
+      }
+      const T = timings(cuts);
+      const rebuilt = (key) => Boolean(cuts[key]) && cuts[key].to > cuts[key].from;
+      const cutAway = (key) => Boolean(cuts[key]) && cuts[key].to < cuts[key].from;
+      // walls see-through as they will be seen from where the camera goes
+      for (const g of groups) {
+        const u = g.userData;
+        u.f0 = u.fade;
+        u.f1 = fadeTarget(g, p, e, visibleEnd(u));
+        u.fw = wallWay(u, cuts);
+      }
+      // a lamp goes out before the floor above shows its slab and comes on once that slab is gone (its light would
+      // pass through it)
+      for (const id in LP) {
+        const s = LP[id], f = s.f;
+        s.b1 = lampBase(f);
+        s.b0 = s.base === undefined ? s.b1 : s.base;
+        s.ka = s.b1 > s.b0 && cutAway(f + 1) ? T[f + 1].slabOut : 0;
+        s.kb = s.b1 < s.b0 && rebuilt(f + 1) ? T[f + 1].slabIn : 1;
+      }
+      // the names too, and they also leave before their own floor is cut and arrive once its walls stand: drawn over
+      // everything, they would float over the floor above or over nothing
+      for (const id in RM) {
+        const x = RM[id], f = x.r.f;
+        x.lb = labelBase(f);
+        x.op0 = x.label ? x.label.material.opacity : 0;
+        x.op1 = labelRest(f, x.lb, e, restLv);
+        x.ka = 0;
+        x.kb = 1;
+        if (x.op1 < x.op0) x.kb = Math.min(0.6, rebuilt(f + 1) ? T[f + 1].slabIn : 1, cutAway(f) ? T[f].down : 1);
+        else if (x.op1 > x.op0) x.ka = Math.max(0.4, cutAway(f + 1) ? T[f + 1].slabOut : 0, rebuilt(f) ? T[f].up : 0);
+        x.ol0 = x.outline.material.opacity;
+        x.ol1 = id === st.select ? 1 : 0;
+      }
+      mask0 = Math.max(0, maskNow);
+      mask1 = fades(st.mode) ? 1 : 0;
       // the camera flies along an arc around what it looks at: it turns and comes closer together, without jerks
       const sA = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
       const sB = new THREE.Spherical().setFromVector3(p.clone().sub(t));
       const dTh = Math.atan2(Math.sin(sB.theta - sA.theta), Math.cos(sB.theta - sA.theta)); // the short way round
-      // it starts on its first drawn frame (el = time already moved, at = last frame), not when asked: on a phone the
-      // app rebuilds its page in that moment and the move would show up half done
-      tween = { el: 0, at: null, ms: 1100, fT: controls.target.clone(), tT: t, sA, sB, dTh, fE: ex, tE: e };
-      // towards a view that fades the fade comes at once, towards one that doesn't it goes when the camera arrives
-      if (fades(st.mode)) edgeFade();
+      // a move already running is not stopped dead: the new one takes over from it gently (see the loop)
+      const prev = tween && tween.at !== null && tween.el < tween.ms ? { ...tween, prev: null } : null;
+      // from still it starts on its first drawn frame (el = time already moved, at = last frame), not when asked: on a
+      // phone the app rebuilds its page in that moment and the move would show up half done; taking over a running
+      // move it keeps that move's clock, so no frame stands still
+      tween = { el: 0, at: prev ? prev.at : null, ms: 1200, fT: controls.target.clone(), tT: t, sA, sB, dTh, fE: ex, tE: e, prev };
+      tweenK = 0;
     } else {
       tween = null;
-      parkCut();
+      tweenK = 0;
+      mv = null;
+      for (const key of CUT_KEYS) {
+        lv[key] = restLv(key);
+        parkCut(CUTS[key]);
+      }
       controls.target.copy(t);
       camera.position.copy(p);
       ex = e;
-      edgeFade();
+      for (const g of groups) g.userData.fade = fadeTarget(g, p, e, visibleEnd(g.userData));
+      for (const id in LP) LP[id].base = lampBase(LP[id].f);
+      for (const id in RM) {
+        RM[id].lb = labelBase(RM[id].r.f);
+        RM[id].outline.material.opacity = id === st.select ? 1 : 0;
+      }
+      setMask(fades(st.mode) ? 1 : 0);
     }
+    applyVisibility();
     wake(400);
+  }
+  // the move has arrived: the cuts park, what they took away is hidden
+  function endMove() {
+    mv = null;
+    for (const key of CUT_KEYS) {
+      lv[key] = restLv(key);
+      parkCut(CUTS[key]);
+    }
+    applyVisibility();
+    setMask(mask1);
   }
   // after the first frame: get the materials of what is hidden now (other floors, the roof) ready in the background,
   // so the first move to another view has nothing to build
@@ -916,7 +1114,17 @@ function create(canvas) {
     for (const ob of hidden) ob.visible = true;
     const ready = renderer.compileAsync(scene, camera);
     for (const ob of hidden) ob.visible = visibleFor(ob);
-    ready.catch(() => {});
+    // their shadows have shaders of their own: draw them once off screen, into a single pixel
+    ready.then(() => {
+      if (!alive || tween) return;
+      const rt = new THREE.WebGLRenderTarget(1, 1);
+      for (const ob of hidden) ob.visible = true;
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      for (const ob of hidden) ob.visible = visibleFor(ob);
+      rt.dispose();
+    }).catch(() => {});
   }
 
   // see-through walls between the camera and what is looked at
@@ -934,27 +1142,37 @@ function create(canvas) {
     }
     return true;
   }
+  // how see-through a wall group should be with the camera at cam (exv: how far the floors are side by side)
+  function fadeTarget(g, cam, exv, vis) {
+    if (!vis) return 1;
+    const u = g.userData;
+    const camX = (cam.x - layU(u.lvl)[0] * exv) * 100 + CX, camY = cam.z * 100 + CY;
+    if (st.mode === 'all' && u.outer) {
+      const Rc = u.rect;
+      const m = Rc.alongX ? (Rc.y0 + Rc.y1) / 2 : (Rc.x0 + Rc.x1) / 2;
+      if (Rc.alongX ? (camY - m) * (583 - m) < 0 : (camX - m) * (251.5 - m) < 0) return 0.12;
+    }
+    if (st.floor !== null && u.lvl === st.floor) {
+      const F = focusPt(), Rc = u.rect, bb = F.bb;
+      const hit = segHitsRect(camX, camY, F.x, F.y, { x0: Rc.x0 - 3, x1: Rc.x1 + 3, y0: Rc.y0 - 3, y1: Rc.y1 + 3 });
+      let across = false;
+      if (Rc.alongX) { const m = (Rc.y0 + Rc.y1) / 2; across = (camY - m) * (F.y - m) < 0 && Rc.x1 > bb.x0 - 60 && Rc.x0 < bb.x1 + 60; }
+      else { const m = (Rc.x0 + Rc.x1) / 2; across = (camX - m) * (F.x - m) < 0 && Rc.y1 > bb.y0 - 60 && Rc.y0 < bb.y1 + 60; }
+      if (hit || across) return 0.12;
+    }
+    return 1;
+  }
   function updateFades() {
-    const F = st.floor !== null ? focusPt() : null;
     let moving = false;
     for (const g of groups) {
-      let target = 1;
-      const camX = (camera.position.x - layU(g.userData.lvl)[0] * ex) * 100 + CX, camY = camera.position.z * 100 + CY;
-      if (g.visible && st.mode === 'all' && g.userData.outer) {
-        const Rc = g.userData.rect;
-        const m = Rc.alongX ? (Rc.y0 + Rc.y1) / 2 : (Rc.x0 + Rc.x1) / 2;
-        if (Rc.alongX ? (camY - m) * (583 - m) < 0 : (camX - m) * (251.5 - m) < 0) target = 0.12;
-      }
-      if (F && g.visible && g.userData.lvl === st.floor) {
-        const Rc = g.userData.rect, bb = F.bb;
-        const hit = segHitsRect(camX, camY, F.x, F.y, { x0: Rc.x0 - 3, x1: Rc.x1 + 3, y0: Rc.y0 - 3, y1: Rc.y1 + 3 });
-        let across = false;
-        if (Rc.alongX) { const m = (Rc.y0 + Rc.y1) / 2; across = (camY - m) * (F.y - m) < 0 && Rc.x1 > bb.x0 - 60 && Rc.x0 < bb.x1 + 60; }
-        else { const m = (Rc.x0 + Rc.x1) / 2; across = (camX - m) * (F.x - m) < 0 && Rc.y1 > bb.y0 - 60 && Rc.y0 < bb.y1 + 60; }
-        if (hit || across) target = 0.12;
-      }
       const u = g.userData;
-      if (Math.abs(u.fade - target) < 0.004) u.fade = target; else { u.fade += (target - u.fade) * (reduced ? 1 : 0.2); moving = true; }
+      if (tween && u.f1 !== undefined) {
+        // during a move from how it looked to how it will look from where the camera goes
+        u.fade = u.f0 + (u.f1 - u.f0) * (u.fw === 'keep' ? 0 : u.fw === 'now' ? 1 : tweenK);
+      } else {
+        const target = fadeTarget(g, camera.position, ex, g.visible);
+        if (Math.abs(u.fade - target) < 0.004) u.fade = target; else { u.fade += (target - u.fade) * (reduced ? 1 : 0.2); moving = true; }
+      }
       for (const m of u.mats) {
         m.opacity = m.userData.base * u.fade;
         m.depthWrite = u.fade > 0.98 && m.userData.base === 1;
@@ -976,7 +1194,7 @@ function create(canvas) {
     renderer.toneMappingExposure = t.exp;
     sun.color.set(t.sunCol);
     sun.intensity = t.sun;
-    penMat.color.set(o.accent || t.ink);
+    for (const id in RM) RM[id].outline.material.color.set(o.accent || t.ink);
     makeLabels();
   }
 
@@ -1077,17 +1295,25 @@ function create(canvas) {
       tween.at = now;
       const k = ease(Math.min(1, tween.el / tween.ms));
       tweenK = k;
-      controls.target.lerpVectors(tween.fT, tween.tT, k);
-      const { sA, sB } = tween;
-      arc.set(sA.radius * Math.pow(sB.radius / sA.radius, k), sA.phi + (sB.phi - sA.phi) * k, sA.theta + tween.dTh * k);
-      camera.position.setFromSpherical(arc).add(controls.target);
-      ex = tween.fE + (tween.tE - tween.fE) * k;
-      if (lift) {
-        lift.h = lift.hFrom + (lift.hTo - lift.hFrom) * k;
-        lift.a = lift.aFrom * (1 - k) + CUT_TILT * Math.sin(Math.PI * k);
-        setCut(lift.h, lift.a);
+      ex = poseAt(tween, k, controls.target, camera.position);
+      const pv = tween.prev;
+      if (pv) {
+        // started in the middle of another move: for a while the camera goes on as that move would have gone, and
+        // turns into the new one; it keeps the speed it had instead of stopping and starting again
+        const w = smooth01(tween.el / (tween.ms * 0.4));
+        if (w >= 1) tween.prev = null;
+        else {
+          const e0 = poseAt(pv, ease(Math.min(1, (pv.el + tween.el) / pv.ms)), tmpT, tmpP);
+          tmpP.sub(tmpT);
+          camera.position.sub(controls.target).lerp(tmpP, 1 - w);
+          controls.target.lerp(tmpT, 1 - w);
+          camera.position.add(controls.target);
+          ex = e0 + (ex - e0) * w;
+        }
       }
-      if (k >= 1) { tween = null; lift = null; tweenK = 0; parkCut(); applyVisibility(); edgeFade(); }
+      if (mv) stepCuts(k);
+      setMask(mask0 + (mask1 - mask0) * k);
+      if (k >= 1) { tween = null; tweenK = 0; endMove(); }
       busy = true;
     }
     for (const ob of tagged) {
@@ -1099,6 +1325,7 @@ function create(canvas) {
     if (updateFades()) busy = true;
     if (stepLamps()) busy = true;
     if (placeLabels()) busy = true;
+    if (stepOutlines()) busy = true;
     renderer.render(scene, camera);
     if (!firstShown) {
       // the house appears with its first frame, not as an empty box while it is being built
@@ -1162,7 +1389,8 @@ function create(canvas) {
     try { renderer.forceContextLoss(); } catch (e) { /* already gone */ }
   }
 
-  return { canvas, sync, check, dispose, debug: { st, LP, camera, controls, scene, wake, renderer, frames: () => renderer.info.render.frame } };
+  return { canvas, sync, check, dispose, debug: { st, LP, camera, controls, scene, wake, renderer, frames: () => renderer.info.render.frame,
+    cuts: () => ({ mv, lv: { ...lv }, cutH: { ...cutH }, mask: maskNow }) } };
 }
 
 // ---------------------------------------------------------------- every <canvas data-casa3d> of the page, shadow roots included
