@@ -53,7 +53,7 @@ SmartHome/
 ├─ Casa su tre piani 3D/        modello 3D: apri "Casa su tre piani.html"
 ├─ casa_app/                    app Flutter "Casa"
 │  ├─ lib/                      tema Sistem (theme.dart) e schermate: accesso, Casa, «Regola», Impostazioni
-│  ├─ web/                      pagina, icone, manifest e casa3d.js (la casa 3D)
+│  ├─ web/                      pagina, icone, manifest, casa3d.js (la casa 3D) e invito/ (l'invito a installarla)
 │  └─ test/                     test con le risposte vere del server
 └─ design/                      design dell'app e sorgente della casa 3D: vedi design/log_todo.md
 
@@ -108,6 +108,8 @@ Per averla sul telefono come un'app:
 
 - Android con Chrome: menu ⋮ → **Installa app** (o «Aggiungi a schermata Home»);
 - iPhone con Safari: Condividi → **Aggiungi alla schermata Home**. Se l'avevi già aggiunta prima del 14 dicembre, toglila e rimettila: iOS legge i colori della barra in alto quando la aggiungi. Da lì la striscia dietro l'orologio ha il colore del tema e la Casa finisce sopra l'indicatore Home.
+
+**Per invitare qualcuno** manda il link `https://cristiperciun.github.io/SmartHome/invito/?nome=<Nome>`. La pagina saluta per nome e il tasto «Installa Casa sull'iPhone» apre i tre passaggi di Safari, scritti per la sua versione di iOS, con una freccia verso il tasto da toccare: su iPhone nessuna pagina può installare un'app da sola. Su Android il tasto la installa davvero. Se il link si apre dentro un'altra app (Instagram, Facebook, …) la pagina spiega come passare a Safari. Il nome sta solo nel link, non in questo repository. Per entrare serve comunque un account di casa (README di smart-home-sv, «Account»). La pagina è `casa_app/web/invito/index.html`: la build di Flutter la copia in `docs/invito/`.
 
 Il videocitofono BTicino (Classe 300EOS) ha un sistema chiuso e non può aprirla; un tablet appeso al muro sì. Su uno schermo largo almeno 900 punti, come un tablet in orizzontale o il PC, la casa intera a piani tagliati sta a sinistra (si tocca una stanza qualsiasi) e il resto a destra. Il tema segue quello del telefono; il pulsante in alto passa al chiaro o allo scuro e in Impostazioni, «Aspetto», si torna ad «Automatico». La scelta resta su quel telefono o tablet.
 
