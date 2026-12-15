@@ -184,42 +184,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('il dimmer nella lista: l\'interruttore che scorre accende, spegne e regola, senza aprire «Regola»', (tester) async {
+  testWidgets('il dimmer nella lista: il cursore regola, accende e spegne, senza aprire «Regola»', (tester) async {
     screen(tester, const Size(430, 1400));
     final server = FakeServer();
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
     const call = 'POST devices/c4dd57000003/channels/0';
-    final dimmer = find.byWidgetPredicate((w) => w is CasaDimmerSwitch && w.label == 'Lampada');
+    final dimmer = find.byWidgetPredicate((w) => w is CasaDimmerSlider && w.label == 'Lampada');
 
     expect(dimmer, findsOneWidget);
-    expect(switchOf('Lampada'), findsNothing); // niente interruttore semplice per il dimmer
+    expect(switchOf('Lampada'), findsNothing); // niente interruttore per il dimmer
     expect(switchOf('Faretti'), findsOneWidget); // le altre luci lo tengono
-    final shown = tester.widget<CasaDimmerSwitch>(dimmer);
+    final shown = tester.widget<CasaDimmerSlider>(dimmer);
     expect((shown.on, shown.level), (true, 60));
-    expect(tester.getSize(dimmer), tester.getSize(switchOf('Faretti'))); // della misura dell'interruttore normale
+    expect(tester.getSize(dimmer).width, 120); // il canale è più lungo dell'interruttore
+    expect(tester.getSize(switchOf('Faretti')).width, lessThan(120));
     await tester.ensureVisible(dimmer);
     await tester.pumpAndSettle();
+    final box = tester.getRect(dimmer);
+    // il centro del pallino va da 10 a 110 punti dal bordo sinistro: un punto per ogni 1%
+    Offset at(int percent) => Offset(box.left + 10 + percent, box.center.dy);
 
-    // un tocco spegne; il server finto risponde con la luce com'era, al 60%
-    await tester.tap(dimmer);
+    // un tocco sul canale porta lì il pallino: all'80%
+    await tester.tapAt(at(80));
     await tester.pumpAndSettle();
-    expect(server.bodies[call], {'on': false});
+    expect(server.bodies[call], {'on': true, 'brightness': 80});
     expect(find.text('Luminosità'), findsNothing);
 
-    // trascinato fino in fondo a destra: piena
-    await tester.drag(dimmer, const Offset(200, 0));
+    // trascinato fino in fondo a destra: piena (il server finto risponde con la luce com'era, al 60%)
+    await tester.dragFrom(at(60), const Offset(200, 0));
     await tester.pumpAndSettle();
     expect(server.bodies[call], {'on': true, 'brightness': 100});
 
-    // verso sinistra: tolti i primi 20 punti (il dito li fa prima che il trascinamento parta), 80 punti
-    // sono metà dei 160 che da qui portano a 0: dal 60% al 30%
-    await tester.drag(dimmer, const Offset(-100, 0));
+    // il pallino segue il dito: dal 60% lasciato al 30%
+    await tester.dragFrom(at(60), const Offset(-30, 0));
     await tester.pumpAndSettle();
     expect(server.bodies[call], {'on': true, 'brightness': 30});
 
     // portato tutto a sinistra spegne
-    await tester.drag(dimmer, const Offset(-200, 0));
+    await tester.dragFrom(at(60), const Offset(-200, 0));
     await tester.pumpAndSettle();
     expect(server.bodies[call], {'on': false});
     expect(find.text('Luminosità'), findsNothing);

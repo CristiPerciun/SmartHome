@@ -630,11 +630,10 @@ class DeviceRow extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
             if (ch.isDimmer)
-              CasaDimmerSwitch(
+              CasaDimmerSlider(
                 on: ch.isOn,
                 level: ch.brightness ?? 100,
                 label: ch.label,
-                onToggle: online ? (v) => sendCommand(context, ref, item, {'on': v}, on: v) : null,
                 onLevel: online ? (v) => sendLevel(context, ref, item, v) : null,
               )
             else
