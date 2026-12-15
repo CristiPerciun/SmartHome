@@ -7,9 +7,11 @@
     Il nome arriva solo dal link, così in questo repository pubblico non c'è il nome di nessuno.
 
     Su iPhone una pagina non può installare un'app da sé: Safari non ha un comando per «Aggiungi alla
-    schermata Home» e il foglio di navigator.share() non ha quella voce. Il tasto apre i tre passaggi di
-    Safari, scritti per il telefono che apre la pagina (da iOS 26 «Condividi» sta sotto «•••» in basso a
-    destra, prima era nella barra in basso), con una freccia verso il tasto da toccare.
+    schermata Home» e il foglio di navigator.share() non ha quella voce. Il tasto apre i passaggi di
+    Safari, scritti per il telefono che apre la pagina, con una freccia verso il tasto da toccare.
+    iOS 26 (provato su un iPhone): «•••» in basso a destra → Condividi → Visualizza altro →
+    Aggiungi alla schermata Home → Aggiungi. Fino a iOS 18: Condividi nella barra in basso → scorrere
+    fino ad Aggiungi alla schermata Home → Aggiungi.
     Su Android, e sui computer con Chrome o Edge, il tasto installa davvero l'app (beforeinstallprompt).
 
     L'app si può aggiungere alla schermata Home direttamente da qui: il manifest è quello dell'app
@@ -38,7 +40,7 @@
   <!-- L'anteprima del link in WhatsApp e nei messaggi -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="Un invito per l'app Casa">
-  <meta property="og:description" content="Le luci di casa dal telefono, in casa e fuori casa. Si installa sull'iPhone in tre tocchi.">
+  <meta property="og:description" content="Le luci di casa dal telefono, in casa e fuori casa. Si installa sull'iPhone in pochi tocchi.">
   <meta property="og:image" content="https://cristiperciun.github.io/SmartHome/icons/Icon-512.png">
 
   <script>
@@ -306,13 +308,14 @@
     <div class="sheet-inner">
       <div class="grabber" aria-hidden="true"></div>
       <div class="sheet-head">
-        <h2 id="sheet-title">Installa Casa in tre tocchi</h2>
+        <h2 id="sheet-title">Installa Casa sull'iPhone</h2>
         <button class="close" id="close" type="button" aria-label="Chiudi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
         </button>
       </div>
 
-      <!-- iPhone con iOS 26 o più nuovo: «Condividi» è nel menu «•••» -->
+      <!-- iPhone con iOS 26 o più nuovo: «Condividi» è nel menu «•••», «Aggiungi alla schermata Home»
+           sotto «Visualizza altro» -->
       <ol class="steps" data-for="ios26">
         <li>
           <div>
@@ -325,6 +328,7 @@
             <span class="sub">Vedi già Condividi nella barra? Tocca quello.</span>
           </div>
         </li>
+        <li data-step="more"></li>
         <li data-step="add"></li>
         <li>
           <div>
@@ -359,6 +363,7 @@
             </div>
           </div>
         </li>
+        <li data-step="more" data-safari-min="26"></li>
         <li data-step="add"></li>
         <li data-step="confirm"></li>
       </ol>
@@ -373,7 +378,7 @@
             </div>
           </div>
         </li>
-        <li data-step="add"></li>
+        <li data-step="add" data-sub="Non c'è? Tocca prima «Visualizza altro»."></li>
         <li data-step="confirm"></li>
       </ol>
 
@@ -425,6 +430,14 @@
       </ol>
 
       <!-- I passaggi uguali su iPhone e iPad, copiati dallo script nei <li data-step> -->
+      <template id="step-more">
+        <div>
+          <p>Nel foglio che si apre, tocca</p>
+          <div class="mock">
+            <span class="ios-row">Visualizza altro</span>
+          </div>
+        </div>
+      </template>
       <template id="step-add">
         <div>
           <p>Scorri in basso e tocca</p>
@@ -447,7 +460,7 @@
 
       <details class="hint" data-for="ios26 ios ipad">
         <summary>Non trovi «Aggiungi alla schermata Home»?</summary>
-        <p>Forse la pagina non è aperta in Safari: tocca la bussola in basso a destra, oppure copia il link e incollalo in Safari.</p>
+        <p>Tocca «Visualizza altro», oppure scorri fino in fondo all'elenco. Se non c'è nemmeno lì, la pagina non è aperta in Safari: tocca la bussola in basso a destra, oppure copia il link e incollalo in Safari.</p>
         <button class="link" type="button" data-copy><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5"/></svg><span>Copia il link</span></button>
       </details>
       <details class="hint" data-for="ios-other">
@@ -510,8 +523,10 @@
       if (platform === 'desktop') document.getElementById('foot').hidden = true;
 
       // Il foglio: solo i passaggi di questo telefono.
-      document.getElementById('sheet-title').textContent =
-        platform === 'inapp' ? 'Apri la pagina in Safari' : platform === 'android' ? 'Installa Casa' : 'Installa Casa in tre tocchi';
+      document.getElementById('sheet-title').textContent = {
+        ios26: "Installa Casa sull'iPhone", ios: "Installa Casa sull'iPhone", ipad: "Installa Casa sull'iPad",
+        inapp: 'Apri la pagina in Safari'
+      }[platform] || 'Installa Casa';
       document.getElementById('pointer-label').textContent =
         platform === 'ios26' ? 'Il tasto ••• è qui sotto' : 'Il tasto Condividi è qui sotto';
       var parts = document.querySelectorAll('[data-for]');
@@ -520,8 +535,22 @@
       }
       var shared = document.querySelectorAll('li[data-step]');
       for (var j = 0; j < shared.length; j++) {
-        var template = document.getElementById('step-' + shared[j].getAttribute('data-step'));
-        shared[j].appendChild(template.content.cloneNode(true));
+        var step = shared[j];
+        var min = parseInt(step.getAttribute('data-safari-min') || '0', 10);
+        if (safariVersion < min) { step.parentNode.removeChild(step); continue; }
+        var template = document.getElementById('step-' + step.getAttribute('data-step'));
+        step.appendChild(template.content.cloneNode(true));
+        if (step.hasAttribute('data-sub')) {
+          var sub = document.createElement('span');
+          sub.className = 'sub';
+          sub.textContent = step.getAttribute('data-sub');
+          step.firstElementChild.appendChild(sub);
+        }
+        // Dopo «Visualizza altro» la voce c'è già, senza scorrere.
+        var before = step.previousElementSibling;
+        if (step.getAttribute('data-step') === 'add' && before && before.getAttribute('data-step') === 'more') {
+          step.querySelector('p').textContent = 'Poi tocca';
+        }
       }
 
       var page = document.getElementById('page');
