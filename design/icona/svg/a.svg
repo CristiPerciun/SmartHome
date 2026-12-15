@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<radialGradient id="halo" cx="512" cy="610" r="330" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#E0A94B" stop-opacity=".58"/><stop offset=".38" stop-color="#E0A94B" stop-opacity=".2"/><stop offset="1" stop-color="#E0A94B" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="pane" cx="512" cy="592" r="119" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#FFE3A8"/><stop offset="1" stop-color="#E0A94B"/>
+</radialGradient>
+<clipPath id="house"><path d="M252 780V480L512 230 772 480V780Z"/></clipPath>
+</defs>
+<rect width="1024" height="1024" fill="#F1EEE9"/>
+<g transform="translate(512 512) scale(1.1) translate(-512 -512)"><polygon points="282.0,750.0 282.0,492.8 512.0,271.6 742.0,492.8 742.0,750.0" fill="#141311" stroke="#141311" stroke-width="60" stroke-linejoin="round"/>
+<g clip-path="url(#house)"><circle cx="512" cy="610" r="330" fill="url(#halo)"/></g>
+<rect x="436.0" y="534.0" width="152" height="152" rx="15" fill="url(#pane)"/>
+<path d="M512 534.0V686.0M436.0 610H588.0" stroke="#141311" stroke-width="12"/></g>
+</svg>

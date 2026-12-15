@@ -61,7 +61,7 @@ void main() {
   testWidgets('con «Automatico» segue il telefono, anche quando passa da scuro a chiaro', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final bars = await pumpCasa(tester);
+    final bars = await pumpCasa(tester, prefs: MemoryPrefsStore({ThemeChoiceNotifier.key: 'automatico'}));
     expect(bars.painted.last, dark);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
@@ -101,15 +101,22 @@ void main() {
     expect(withSystemBars(none, EdgeInsets.zero), same(none));
   });
 
-  test('web/index.html: i colori del tema prima che parta l\'app, e niente black-translucent', () {
+  test('web/index.html: i colori del tema prima che parta l\'app (scuro senza una scelta), e niente black-translucent', () {
     final html = File('web/index.html').readAsStringSync();
     expect(html, contains("var bg = dark ? '${cssHex(dark)}' : '${cssHex(light)}';"));
-    expect(html, contains(':root { --casa-bg: ${cssHex(light)}; }'));
-    expect(html, contains('@media (prefers-color-scheme: dark) { :root { --casa-bg: ${cssHex(dark)}; } }'));
+    expect(html, contains(':root { --casa-bg: ${cssHex(dark)}; }'));
+    expect(html, contains('<meta name="theme-color" content="${cssHex(dark)}">'));
     expect(html, contains('html, body { margin: 0; background-color: var(--casa-bg); }'));
     expect(html, contains("localStorage.getItem('${ThemeChoiceNotifier.key}')"));
-    expect(html, contains("choice === 'scuro'"));
-    expect(html, contains("choice !== 'chiaro'"));
+    expect(html, contains("choice === 'automatico'")); // come il telefono
+    expect(html, contains(": choice !== 'chiaro';")); // altrimenti scuro, anche senza una scelta
     expect(html, isNot(contains('name="apple-mobile-web-app-status-bar-style"')));
+    // l'animazione d'avvio prende il tema dallo script e se ne va al primo fotogramma di Flutter
+    expect(html, contains("setAttribute('data-casa-tema', dark ? 'scuro' : 'chiaro')"));
+    expect(html, contains("addEventListener('flutter-first-frame', via)"));
+    // la schermata d'avvio di Android e la barra dell'app installata: lo stesso scuro
+    final manifest = File('web/manifest.json').readAsStringSync();
+    expect(manifest, contains('"background_color": "${cssHex(dark)}"'));
+    expect(manifest, contains('"theme_color": "${cssHex(dark)}"'));
   });
 }

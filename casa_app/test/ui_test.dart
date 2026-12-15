@@ -335,25 +335,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tema: il pulsante in alto passa allo scuro, Impostazioni torna ad «Automatico»', (tester) async {
+  testWidgets('tema: scuro senza una scelta, il pulsante in alto passa al chiaro, Impostazioni sceglie «Automatico»', (tester) async {
     screen(tester, const Size(430, 2000));
     final prefs = MemoryPrefsStore();
     await tester.pumpWidget(ProviderScope(overrides: fakes(FakeServer(), prefs: prefs), child: const CasaApp()));
     await tester.pumpAndSettle();
     // anche con Impostazioni aperta sopra, quando la Casa è fuori vista
     bool dark() => Casa.of(tester.element(find.byType(HomePage, skipOffstage: false))).dark;
+    expect(dark(), isTrue);
+
+    await tester.tap(find.byTooltip('Passa al tema chiaro'));
+    await tester.pumpAndSettle();
     expect(dark(), isFalse);
+    expect(prefs.read('casa.tema'), 'chiaro');
+    expect(find.byTooltip('Passa al tema scuro'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Passa al tema scuro'));
     await tester.pumpAndSettle();
     expect(dark(), isTrue);
     expect(prefs.read('casa.tema'), 'scuro');
-    expect(find.byTooltip('Passa al tema chiaro'), findsOneWidget);
 
     await openSettingsPage(tester);
     await tapText(tester, 'Automatico');
     expect(dark(), isFalse); // il sistema dei test è chiaro
-    expect(prefs.read('casa.tema'), isNull);
+    expect(prefs.read('casa.tema'), 'automatico');
     await tester.pumpWidget(const SizedBox());
   });
 

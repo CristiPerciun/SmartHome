@@ -243,16 +243,19 @@ void main() {
   });
 
   group('preferenze', () {
-    test('il tema scelto resta nel browser; «Automatico» lo toglie', () {
+    test('il tema scelto resta nel browser; senza una scelta è scuro', () {
       final prefs = MemoryPrefsStore();
       ProviderContainer make() => ProviderContainer.test(overrides: [prefsStoreProvider.overrideWithValue(prefs)]);
       final first = make();
-      expect(first.read(themeChoiceProvider), ThemeChoice.auto);
+      expect(first.read(themeChoiceProvider), ThemeChoice.dark);
+      first.read(themeChoiceProvider.notifier).choose(ThemeChoice.light);
+      expect(prefs.read('casa.tema'), 'chiaro');
+      expect(make().read(themeChoiceProvider), ThemeChoice.light); // all'apertura dopo
+      first.read(themeChoiceProvider.notifier).choose(ThemeChoice.auto);
+      expect(prefs.read('casa.tema'), 'automatico'); // le stesse parole legge web/index.html
+      expect(make().read(themeChoiceProvider), ThemeChoice.auto);
       first.read(themeChoiceProvider.notifier).choose(ThemeChoice.dark);
       expect(prefs.read('casa.tema'), 'scuro');
-      expect(make().read(themeChoiceProvider), ThemeChoice.dark); // all'apertura dopo
-      first.read(themeChoiceProvider.notifier).choose(ThemeChoice.auto);
-      expect(prefs.read('casa.tema'), isNull);
       expect(ThemeChoice.light.mode, ThemeMode.light);
     });
   });

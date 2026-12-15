@@ -1,5 +1,5 @@
-// Le preferenze di questo telefono o tablet: il tema, chiaro, scuro o come il sistema. Restano
-// nel browser anche uscendo dall'account.
+// Le preferenze di questo telefono o tablet: il tema, scuro (anche senza una scelta), chiaro o come il sistema.
+// Restano nel browser anche uscendo dall'account.
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +7,7 @@ import 'session_store.dart';
 
 final prefsStoreProvider = Provider<PrefsStore>((ref) => browserPrefsStore());
 
-/// Il tema scelto: automatico (come il telefono), chiaro o scuro.
+/// Il tema scelto: automatico (come il telefono), chiaro o scuro. Senza una scelta l'app è scura.
 enum ThemeChoice {
   auto(ThemeMode.system),
   light(ThemeMode.light),
@@ -21,18 +21,19 @@ enum ThemeChoice {
 class ThemeChoiceNotifier extends Notifier<ThemeChoice> {
   static const key = 'casa.tema';
 
+  // Le stesse parole legge web/index.html, prima che parta l'app.
   @override
   ThemeChoice build() => switch (ref.watch(prefsStoreProvider).read(key)) {
         'chiaro' => ThemeChoice.light,
-        'scuro' => ThemeChoice.dark,
-        _ => ThemeChoice.auto,
+        'automatico' => ThemeChoice.auto,
+        _ => ThemeChoice.dark,
       };
 
   void choose(ThemeChoice choice) {
     final store = ref.read(prefsStoreProvider);
     switch (choice) {
       case ThemeChoice.auto:
-        store.remove(key);
+        store.write(key, 'automatico');
       case ThemeChoice.light:
         store.write(key, 'chiaro');
       case ThemeChoice.dark:

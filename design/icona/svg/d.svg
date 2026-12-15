@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="led" x1="252" y1="780" x2="772" y2="230" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#E0A94B"/><stop offset=".55" stop-color="#EDC073"/><stop offset="1" stop-color="#FFE3A8"/>
+</linearGradient>
+<filter id="wide" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="46"/></filter>
+<filter id="near" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>
+</defs>
+<rect width="1024" height="1024" fill="#141311"/>
+<g transform="translate(512 512) scale(1.1) translate(-512 -512)"><path d="M252 780V480L512 230 772 480V780Z" fill="#E0A94B" opacity=".08"/>
+<path d="M424 780H252V480L512 230 772 480V780H600" fill="none" stroke="#E0A94B" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" opacity=".62" filter="url(#wide)"/>
+<path d="M424 780H252V480L512 230 772 480V780H600" fill="none" stroke="#EDC073" stroke-width="48" stroke-linecap="round" stroke-linejoin="round" opacity=".85" filter="url(#near)"/>
+<path d="M424 780H252V480L512 230 772 480V780H600" fill="none" stroke="url(#led)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M424 780H252V480L512 230 772 480V780H600" fill="none" stroke="#FFF6E2" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 38" opacity=".9"/></g>
+</svg>

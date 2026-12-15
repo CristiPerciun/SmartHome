@@ -6,10 +6,14 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <!-- Lo stesso viewport che c'è con l'app avviata: Flutter toglie questo e mette il suo, poi ui/system_bars_web.dart
+       gli aggiunge viewport-fit=cover. Senza, prima di Flutter il telefono impagina a 980 px e l'animazione
+       d'avvio cambierebbe misura di colpo. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <meta name="description" content="Le luci di casa (Shelly), anche fuori casa.">
   <!-- Il colore della barra del telefono, come lo sfondo del tema scelto: lo mettono lo script qui
        sotto e poi l'app (ui/system_bars.dart). Lo usano Android e i vecchi iOS. -->
-  <meta name="theme-color" content="#f1eee9">
+  <meta name="theme-color" content="#141311">
 
   <!-- iOS: aggiunta alla schermata Home come app.
        Niente apple-mobile-web-app-status-bar-style: senza, la barra di stato è opaca, la pagina parte
@@ -35,27 +39,129 @@
        I colori sono bgApp di lib/theme.dart (Neutral.n050 e n900).
        Va su html e su body. Su iPhone (iOS 26 e 27) la barra di stato prende il colore dal primo
        elemento fisso a tutta larghezza in cima alla pagina: in un'app Flutter è il body.
-       Con lo sfondo solo sul body, il browser lo passerebbe alla pagina e il body resterebbe senza. */
-    :root { --casa-bg: #f1eee9; }
-    @media (prefers-color-scheme: dark) { :root { --casa-bg: #141311; } }
+       Con lo sfondo solo sul body, il browser lo passerebbe alla pagina e il body resterebbe senza.
+       Senza una scelta il tema è scuro; lo script qui sotto mette quello scelto. */
+    :root { --casa-bg: #141311; }
     html, body { margin: 0; background-color: var(--casa-bg); }
+
+    /* L'animazione d'avvio (il filmato «Casa · animazione d'avvio» di Claude Motion, con gli stessi tempi): la casa
+       dell'icona compare dallo sfocato, la finestra si accende, il nome si posa; poi il segno si apre verso l'app.
+       Movimento a molla senza rimbalzi, come le animazioni di sistema di Apple; il nome nel carattere di sistema
+       (SF Pro su iPhone). Tutto in CSS: transform, opacità e sfocatura girano sul compositore, anche mentre il
+       telefono compila l'app. Lo script in fondo alla pagina la toglie quando Flutter ha disegnato. */
+    #casa-avvio {
+      position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
+      background: var(--casa-bg); --box: min(59vw, 36vh, 340px);
+      --avvio-casa: #373634; --avvio-nome: #f1eee9; --avvio-alone: 1;
+      /* la molla: smorzamento critico, risposta pari a 2/3 della durata */
+      --avvio-molla: linear(0, .002 .7%, .018 2.2%, .059 4.1%, .127 6.5%, .22 9.3%, .33 12.5%, .445 16%, .557 19.8%,
+        .659 23.9%, .746 28.3%, .817 33%, .872 37.9%, .913 43.1%, .942 48.5%, .963 54.2%, .977 60.1%, .986 66.2%,
+        .992 72.5%, .995 79.1%, .997 85.9%, .998 92.8%, 1);
+      transition: opacity .45s cubic-bezier(.645, .045, .355, 1) .15s;
+    }
+    html[data-casa-tema="chiaro"] #casa-avvio { --avvio-casa: #141311; --avvio-nome: #141311; --avvio-alone: .784; }
+    #casa-avvio.via { opacity: 0; pointer-events: none; }
+    #casa-avvio .posto { position: relative; width: var(--box); height: calc(var(--box) * 1.048); transform: translateY(calc(var(--box) * -.1)); }
+    #casa-avvio .segno {
+      position: absolute; inset: 0; transform-origin: 50% 59.4%;
+      transition: transform .5s cubic-bezier(.55, .055, .675, .19), opacity .5s cubic-bezier(.645, .045, .355, 1), filter .5s cubic-bezier(.55, .055, .675, .19);
+    }
+    #casa-avvio.via .segno { transform: scale(1.12); opacity: 0; filter: blur(calc(var(--box) * .0156)); }
+    #casa-avvio .casa-o, #casa-avvio .casa-t, #casa-avvio svg { position: absolute; left: 0; top: 0; width: var(--box); height: var(--box); overflow: visible; }
+    #casa-avvio .casa-o { animation: avvio-appare .32s linear .1s both; }
+    #casa-avvio .casa-t { transform-origin: 50% 49.2%; animation: avvio-casa .93s .1s both; animation-timing-function: var(--avvio-molla); }
+    #casa-avvio .corpo { fill: var(--avvio-casa); stroke: var(--avvio-casa); stroke-width: 60; stroke-linejoin: round; }
+    #casa-avvio .montanti { fill: none; stroke: var(--avvio-casa); stroke-width: 12; }
+    #casa-avvio .vetro { animation: avvio-appare .34s cubic-bezier(.215, .61, .355, 1) .78s both; }
+    #casa-avvio .forza { opacity: var(--avvio-alone); }
+    #casa-avvio .respiro, #casa-avvio .alone { transform-box: fill-box; transform-origin: center; }
+    #casa-avvio .alone { animation: avvio-alone 1.05s .82s both; animation-timing-function: var(--avvio-molla); }
+    #casa-avvio .respiro { animation: avvio-respiro 2.8s ease-in-out 1.5s infinite; }
+    #casa-avvio .nome-o { position: absolute; left: -50%; right: -50%; top: calc(var(--box) * .897); animation: avvio-appare .3s linear 1.08s both; }
+    #casa-avvio .nome {
+      margin: 0; text-align: center; color: var(--avvio-nome); letter-spacing: -.02em;
+      font: 700 calc(var(--box) * .1437)/1.05 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, system-ui, sans-serif;
+      animation: avvio-nome .9s 1.08s both; animation-timing-function: var(--avvio-molla);
+    }
+    @keyframes avvio-appare { from { opacity: 0; } }
+    @keyframes avvio-casa {
+      from { transform: translateY(calc(var(--box) * .028)) scale(.86); filter: blur(calc(var(--box) * .0219)); }
+      to { transform: none; filter: blur(0); }
+    }
+    @keyframes avvio-alone { from { opacity: 0; transform: scale(.7); } }
+    @keyframes avvio-respiro { 0%, 50%, 100% { transform: scale(1); opacity: 1; } 25% { transform: scale(1.018); } 75% { transform: scale(.982); opacity: .94; } }
+    @keyframes avvio-nome {
+      from { transform: translateY(calc(var(--box) * .028)) scale(.96); filter: blur(calc(var(--box) * .0125)); }
+      to { transform: none; filter: blur(0); }
+    }
+    /* Riduci movimento (iOS e Android): il segno è già fermo e alla fine sfuma soltanto. */
+    @media (prefers-reduced-motion: reduce) {
+      #casa-avvio *, #casa-avvio *::before { animation: none !important; }
+      #casa-avvio.via .segno { transform: none; filter: none; }
+    }
   </style>
   <script>
-    // Prima che parta l'app, il tema scelto in Impostazioni (localStorage «casa.tema»: chiaro, scuro,
-    // oppure niente per «come il telefono»): così la barra di stato ha il colore giusto da subito.
+    // Prima che parta l'app, il tema scelto in Impostazioni (localStorage «casa.tema», come in
+    // lib/state/settings.dart: chiaro, scuro, automatico per «come il telefono»; niente: scuro, il tema
+    // predefinito): così la barra di stato e l'animazione d'avvio hanno il colore giusto da subito.
     (function () {
       var choice = null;
       try { choice = localStorage.getItem('casa.tema'); } catch (e) {}
-      var dark = choice === 'scuro' ||
-        (choice !== 'chiaro' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var dark = choice === 'automatico'
+        ? !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        : choice !== 'chiaro';
       var bg = dark ? '#141311' : '#f1eee9';
       document.documentElement.style.setProperty('--casa-bg', bg);
+      document.documentElement.setAttribute('data-casa-tema', dark ? 'scuro' : 'chiaro');
       var metas = document.querySelectorAll('meta[name="theme-color"]');
       for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', bg);
     })();
   </script>
 </head>
 <body>
+  <!-- L'animazione d'avvio (lo stile è nella testa della pagina): la casa della proposta A dell'icona. -->
+  <div id="casa-avvio" aria-hidden="true">
+    <div class="posto"><div class="segno">
+      <div class="casa-o"><div class="casa-t"><svg viewBox="0 0 1024 1024" focusable="false">
+        <defs>
+          <clipPath id="avvio-sagoma"><path d="M252 780V480L512 230 772 480V780Z"/></clipPath>
+          <radialGradient id="avvio-luce" cx="512" cy="610" r="330" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#e0a94b" stop-opacity=".74"/><stop offset=".38" stop-color="#e0a94b" stop-opacity=".26"/><stop offset="1" stop-color="#e0a94b" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="avvio-vetro" cx="512" cy="592" r="119" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#ffe3a8"/><stop offset="1" stop-color="#e0a94b"/>
+          </radialGradient>
+        </defs>
+        <g transform="translate(512 512) scale(1.1) translate(-512 -512)">
+          <polygon class="corpo" points="282,750 282,492.8 512,271.6 742,492.8 742,750"/>
+          <g clip-path="url(#avvio-sagoma)"><g class="forza"><g class="respiro"><circle class="alone" cx="512" cy="610" r="330" fill="url(#avvio-luce)"/></g></g></g>
+          <rect class="vetro" x="436" y="534" width="152" height="152" rx="15" fill="url(#avvio-vetro)"/>
+          <path class="montanti" d="M512 534V686M436 610H588"/>
+        </g>
+      </svg></div></div>
+      <div class="nome-o"><p class="nome">Casa</p></div>
+    </div></div>
+  </div>
+  <script>
+    // Toglie l'animazione d'avvio quando Flutter ha disegnato il primo fotogramma e il nome si è posato (1,8 s;
+    // con Riduci movimento 0,6 s): il segno si apre verso l'app e il fondo sfuma. Senza l'evento, dopo 15 s.
+    (function () {
+      var avvio = document.getElementById('casa-avvio');
+      if (!avvio) return;
+      var inizio = performance.now(), fatto = false;
+      var minimo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 600 : 1800;
+      function via() {
+        if (fatto) return;
+        fatto = true;
+        setTimeout(function () {
+          avvio.classList.add('via');
+          setTimeout(function () { avvio.remove(); }, 700);
+        }, Math.max(0, minimo - (performance.now() - inizio)));
+      }
+      window.addEventListener('flutter-first-frame', via);
+      setTimeout(via, 15000);
+    })();
+  </script>
   <!-- La casa 3D: copia di design/casa3d/dist/casa3d.js, espone window.Casa3D -->
   <script src="casa3d.js" defer></script>
   <script src="flutter_bootstrap.js" async></script>
