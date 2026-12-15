@@ -26,7 +26,24 @@ http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.by
     );
 
 class FakeServer {
-  FakeServer({this.down = false});
+  FakeServer({this.down = false, this.tv});
+
+  /// La TV come la direbbe GET tv; null: un server senza TV, di prima della TV (404).
+  Map<String, dynamic>? tv;
+
+  /// Una TV come quella della sala: abbinata, raggiungibile, spenta; [paired] false per l'abbinamento.
+  static Map<String, dynamic> livingRoomTv({bool paired = true}) => {
+        'configured': true,
+        'paired': paired,
+        'available': paired,
+        'on': false,
+        'app': null,
+        'volume': {'level': 12, 'max': 100, 'muted': false},
+        'apps': [
+          {'id': 'netflix', 'name': 'Netflix'},
+          {'id': 'youtube', 'name': 'YouTube'},
+        ],
+      };
 
   /// Il server non risponde: 502 da nginx, come quando casa-server è spento.
   bool down;
@@ -49,6 +66,34 @@ class FakeServer {
         client: MockClient(_handle),
       );
 
+  /// La TV finta: accende e spegne, apre le app, si abbina con il codice A1B2C3.
+  http.Response _tv(String call, Map<String, dynamic>? body) {
+    final tv = this.tv;
+    if (tv == null) return jsonResponse({'detail': 'Not Found'}, 404);
+    switch (call) {
+      case 'GET tv':
+        return jsonResponse(tv);
+      case 'POST tv':
+        if (tv['paired'] != true) return jsonResponse({'detail': 'La TV va abbinata: Impostazioni → TV'}, 503);
+        if (body?['on'] case final bool on) tv['on'] = on;
+        if (body?['app'] case final String app) {
+          tv['on'] = true;
+          tv['app'] = {'netflix': 'Netflix', 'youtube': 'YouTube'}[app];
+        }
+        return jsonResponse(tv);
+      case 'POST tv/abbina':
+        return jsonResponse({'ok': true});
+      case 'POST tv/abbina/codice':
+        if ('${body?['code']}'.toUpperCase() != 'A1B2C3') {
+          return jsonResponse({'detail': 'Codice sbagliato: scrivi i 6 caratteri che vedi sulla TV'}, 400);
+        }
+        tv['paired'] = true;
+        tv['available'] = true;
+        return jsonResponse(tv);
+    }
+    return jsonResponse({'detail': 'Not Found'}, 404);
+  }
+
   Future<http.Response> _handle(http.Request r) async {
     final path = r.url.path.replaceFirst('/casa/api/', '');
     final call = '${r.method} $path';
@@ -57,6 +102,7 @@ class FakeServer {
     if (down) return http.Response('<html>502 Bad Gateway</html>', 502);
     if (sessionClosed) return jsonResponse({'detail': 'Sessione scaduta o chiusa: entra di nuovo'}, 401);
     final devices = (fixture('devices.json') as Map<String, dynamic>)['devices'];
+    if (path == 'tv' || path.startsWith('tv/')) return _tv(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
     switch (call) {
       case 'GET rooms':
         return jsonResponse(fixture('rooms.json'));

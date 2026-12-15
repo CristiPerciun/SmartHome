@@ -229,6 +229,72 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  Finder tvSwitch() => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accendi o spegni la TV');
+
+  testWidgets('TV: la carta con l\'interruttore, il telecomando con volume, frecce e app', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer(tv: FakeServer.livingRoomTv());
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sala · Spenta'), findsOneWidget);
+    await tester.ensureVisible(tvSwitch());
+    await tester.pumpAndSettle();
+    await tester.tap(tvSwitch());
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'on': true});
+    expect(find.text('Sala · Accesa'), findsOneWidget);
+
+    // il resto della carta apre il telecomando
+    await tapText(tester, 'TV');
+    expect(find.text('Telecomando'), findsOneWidget);
+    expect(find.text('Volume 12'), findsOneWidget);
+    await tester.tap(find.byTooltip('Alza il volume'));
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'volume': 'su'});
+    await tester.tap(find.byTooltip('OK'));
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'tasto': 'ok'});
+    await tapText(tester, 'Netflix');
+    expect(server.bodies['POST tv'], {'app': 'netflix'});
+    expect(find.text('Sala · Accesa · Netflix'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('TV da abbinare: il codice che compare sulla TV, poi si comanda', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer(tv: FakeServer.livingRoomTv(paired: false));
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    expect(find.text('Sala · Da abbinare'), findsOneWidget);
+    expect(tvSwitch(), findsNothing); // niente interruttore sulla carta finché non è abbinata
+
+    await tapText(tester, 'TV');
+    expect(find.text('La TV va abbinata'), findsOneWidget);
+    await tapText(tester, 'Abbina la TV');
+    expect(server.calls, contains('POST tv/abbina'));
+    await tester.enterText(find.byType(TextField), '000000');
+    await tapText(tester, 'Abbina');
+    expect(find.textContaining('Codice sbagliato'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'a1b2c3');
+    await tapText(tester, 'Abbina');
+    expect(server.bodies['POST tv/abbina/codice'], {'code': 'a1b2c3'});
+    expect(find.text('La TV va abbinata'), findsNothing);
+    expect(find.text('Sala · Spenta'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('senza TV sul server, o con un server di prima della TV, la carta non c\'è', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer(); // GET tv: 404
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    expect(server.calls, contains('GET tv'));
+    expect(find.text('Esco di casa'), findsOneWidget);
+    expect(find.text('TV'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tablet a muro: la casa a piani tagliati senza carta; una stanza toccata apre il suo piano', (tester) async {
     screen(tester, const Size(1280, 800));
     await tester.pumpWidget(app(FakeServer(), const HomePage()));

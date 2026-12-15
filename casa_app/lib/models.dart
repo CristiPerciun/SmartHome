@@ -161,3 +161,66 @@ List<RoomGroup> groupByRoom(List<Room> rooms, List<Device> devices) => [
                 if (c.room == room.id && !c.isCover) DeviceChannel(d, c),
           ]),
     ];
+
+/// Un'app che la TV sa aprire da casa-server: l'id per il comando e il nome da mostrare.
+class TvApp {
+  const TvApp(this.id, this.name);
+
+  final String id, name;
+}
+
+/// La TV della sala come la vede casa-server (GET tv). [configured] è false se il server non ha una
+/// TV (o è una versione senza TV): allora l'app non la mostra.
+class TvState {
+  const TvState({
+    this.configured = false,
+    this.paired = true,
+    this.available = false,
+    this.on = false,
+    this.app,
+    this.volume,
+    this.volumeMax,
+    this.muted = false,
+    this.apps = const [],
+  });
+
+  factory TvState.fromJson(Map<String, dynamic> json) {
+    final volume = json['volume'] as Map<String, dynamic>?;
+    return TvState(
+      configured: json['configured'] == true,
+      paired: json['paired'] != false,
+      available: json['available'] == true,
+      on: json['on'] == true,
+      app: json['app'] as String?,
+      volume: (volume?['level'] as num?)?.toInt(),
+      volumeMax: (volume?['max'] as num?)?.toInt(),
+      muted: volume?['muted'] == true,
+      apps: [
+        for (final a in (json['apps'] as List<dynamic>?) ?? const <dynamic>[])
+          TvApp((a as Map<String, dynamic>)['id'] as String, a['name'] as String),
+      ],
+    );
+  }
+
+  final bool configured, paired, available, on, muted;
+
+  /// Il nome dell'app aperta, se la TV lo dice.
+  final String? app;
+  final int? volume, volumeMax;
+  final List<TvApp> apps;
+
+  /// Si può comandare adesso.
+  bool get ready => configured && paired && available;
+
+  TvState copyWith({bool? on}) => TvState(
+        configured: configured,
+        paired: paired,
+        available: available,
+        on: on ?? this.on,
+        app: app,
+        volume: volume,
+        volumeMax: volumeMax,
+        muted: muted,
+        apps: apps,
+      );
+}

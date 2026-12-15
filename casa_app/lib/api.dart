@@ -96,6 +96,28 @@ class CasaApi {
     );
   }
 
+  /// La TV della sala. Un server senza TV, o di prima della TV (404), risponde «non configurata».
+  Future<TvState> tv() async {
+    try {
+      return TvState.fromJson(await _send('GET', 'tv'));
+    } on ApiException catch (e) {
+      if (e.status == 404) return const TvState();
+      rethrow;
+    }
+  }
+
+  /// body: {'on': true|false}, {'volume': 'su'|'giu'|'muto'}, {'app': 'netflix'|'youtube'|'prime'|'disney'}
+  /// o {'tasto': 'su'|'giu'|'sinistra'|'destra'|'ok'|'home'|'indietro'|'play'}.
+  Future<TvState> tvCommand(Map<String, dynamic> body) async => TvState.fromJson(await _send('POST', 'tv', body));
+
+  /// La TV mostra sullo schermo il codice per abbinarla.
+  Future<void> tvPairStart() async {
+    await _send('POST', 'tv/abbina');
+  }
+
+  /// Il codice di 6 caratteri che si legge sulla TV.
+  Future<TvState> tvPairFinish(String code) async => TvState.fromJson(await _send('POST', 'tv/abbina/codice', {'code': code}));
+
   Future<Map<String, dynamic>> _send(String method, String path, [Map<String, dynamic>? body]) async {
     final token = await _token();
     if (token == null) {

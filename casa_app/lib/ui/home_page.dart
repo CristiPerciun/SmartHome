@@ -14,12 +14,14 @@ import '../state/auth.dart';
 import '../state/focus.dart';
 import '../state/home.dart';
 import '../state/settings.dart';
+import '../state/tv.dart';
 import '../state/view.dart';
 import '../theme.dart';
 import 'arrival_sheet.dart';
 import 'channel_page.dart';
 import 'house_3d.dart';
 import 'settings_page.dart';
+import 'tv_page.dart';
 import 'widgets.dart';
 
 /// Da questa larghezza la casa e il pannello stanno affiancati.
@@ -244,28 +246,30 @@ class _House extends ConsumerWidget {
   }
 }
 
-/// Le carte sotto la casa: lo stato e le luci accese, poi le azioni.
-class _Tiles extends StatelessWidget {
+/// Le carte sotto la casa: lo stato e le luci accese, poi le azioni e, se il server ne ha una, la TV.
+class _Tiles extends ConsumerWidget {
   const _Tiles();
 
   @override
-  Widget build(BuildContext context) {
-    return const Column(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(tvProvider.select((t) => t.configured));
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        IntrinsicHeight(
+        const IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [Expanded(child: _StatusTile()), SizedBox(width: 12), Expanded(child: _LightsTile())],
           ),
         ),
-        SizedBox(height: 12),
-        IntrinsicHeight(
+        const SizedBox(height: 12),
+        const IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [Expanded(child: _LeaveTile()), SizedBox(width: 12), Expanded(child: _ArriveTile())],
           ),
         ),
+        if (tv) ...[const SizedBox(height: 12), const _TvTile()],
       ],
     );
   }
@@ -460,6 +464,25 @@ class _ArriveTile extends ConsumerWidget {
         await arrive();
       },
       onLongPress: () => chooseArrival(context),
+    );
+  }
+}
+
+/// «TV»: com'è e l'app aperta; l'interruttore la accende o la spegne, il resto della carta apre il
+/// telecomando.
+class _TvTile extends ConsumerWidget {
+  const _TvTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tv = ref.watch(tvProvider);
+    return _Tile(
+      title: 'TV',
+      subtitle: 'Sala · ${tvStateText(tv)}',
+      icon: tv.on ? Icons.tv_rounded : Icons.tv_off_rounded,
+      hint: 'Apre il telecomando',
+      onTap: () => openTv(context),
+      value: tv.ready ? CasaSwitch(value: tv.on, label: 'Accendi o spegni la TV', onChanged: (v) => sendTv(context, ref, {'on': v})) : null,
     );
   }
 }

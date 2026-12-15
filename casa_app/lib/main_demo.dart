@@ -127,6 +127,40 @@ class DemoHouse {
     {..._device('c4dd57000005', 'Portico', 'SNSW-001X16EU', 2, 25, const []), 'online': false},
   ];
 
+  // la TV della sala, già abbinata
+  var _tvOn = false, _tvMuted = false;
+  var _tvVolume = 18;
+  String? _tvApp;
+  static const _tvApps = {'netflix': 'Netflix', 'youtube': 'YouTube', 'prime': 'Prime Video', 'disney': 'Disney+'};
+
+  Map<String, dynamic> _tv() => {
+        'configured': true,
+        'paired': true,
+        'available': true,
+        'on': _tvOn,
+        'app': _tvOn ? _tvApp : null,
+        'volume': {'level': _tvVolume, 'max': 100, 'muted': _tvMuted},
+        'apps': [for (final e in _tvApps.entries) {'id': e.key, 'name': e.value}],
+      };
+
+  void _tvCommand(Map<String, dynamic> body) {
+    if (body['on'] case final bool on) _tvOn = on;
+    switch (body['volume']) {
+      case 'su':
+        _tvVolume = (_tvVolume + 1).clamp(0, 100);
+        _tvMuted = false;
+      case 'giu':
+        _tvVolume = (_tvVolume - 1).clamp(0, 100);
+      case 'muto':
+        _tvMuted = !_tvMuted;
+    }
+    if (body['app'] case final String app) {
+      _tvOn = true;
+      _tvApp = _tvApps[app];
+    }
+    if (body['tasto'] == 'home') _tvApp = null;
+  }
+
   static Map<String, dynamic> _device(String id, String name, String model, int gen, int ip, List<Map<String, dynamic>> channels) =>
       {'id': id, 'ip': '192.168.1.$ip', 'gen': gen, 'model': model, 'name': name, 'online': true, 'channels': channels};
 
@@ -151,6 +185,15 @@ class DemoHouse {
     switch ((r.method, path)) {
       case ('GET', ['rooms']):
         return _json({'rooms': _rooms});
+      case ('GET', ['tv']):
+        return _json(_tv());
+      case ('POST', ['tv']):
+        _tvCommand(body);
+        return _json(_tv());
+      case ('POST', ['tv', 'abbina']):
+        return _json({'ok': true});
+      case ('POST', ['tv', 'abbina', 'codice']):
+        return _json(_tv());
       case ('GET', ['devices']):
         return _json({'devices': _devices, 'discovering': false, 'last_discovery': null});
       case ('POST', ['discover']):
