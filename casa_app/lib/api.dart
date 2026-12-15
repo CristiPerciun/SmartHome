@@ -106,8 +106,9 @@ class CasaApi {
     }
   }
 
-  /// body: {'on': true|false}, {'volume': 'su'|'giu'|'muto'}, {'app': 'netflix'|'youtube'|'prime'|'disney'}
-  /// o {'tasto': 'su'|'giu'|'sinistra'|'destra'|'ok'|'home'|'indietro'|'play'}.
+  /// body: {'on': true|false}, {'volume': 'su'|'giu'|'muto'}, {'app': 'netflix'|'youtube'|'prime'|'disney'},
+  /// {'tasto': 'su'|'giu'|'sinistra'|'destra'|'ok'|'home'|'indietro'|'play'|'invio'}, o la tastiera:
+  /// {'cancella': 2, 'testo': 'ni'} (prima cancella, poi scrive nel campo attivo della TV).
   Future<TvState> tvCommand(Map<String, dynamic> body) async => TvState.fromJson(await _send('POST', 'tv', body));
 
   /// La TV mostra sullo schermo il codice per abbinarla.

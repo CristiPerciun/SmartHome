@@ -261,6 +261,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('TV: la tastiera scrive sulla TV mentre scrivi, Invio la manda, Svuota pulisce solo qui', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer(tv: FakeServer.livingRoomTv());
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'TV');
+    expect(find.text('Tastiera'), findsOneWidget);
+    final field = find.byType(TextField);
+    String text() => tester.widget<TextField>(field).controller!.text;
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(field, 'cinema');
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'testo': 'cinema'});
+    await tester.enterText(field, 'cine'); // cancellate due lettere
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'cancella': 2});
+    await tester.enterText(field, 'cinefilo');
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'testo': 'filo'});
+    await tester.enterText(field, 'cinema it'); // cambiata in mezzo: cancella fino lì e riscrive
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'cancella': 4, 'testo': 'ma it'});
+
+    // l'invio della tastiera del telefono
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'tasto': 'invio'});
+    expect(text(), isEmpty);
+
+    await tester.enterText(field, 'abc');
+    await tester.pumpAndSettle();
+    final sent = server.calls.length;
+    await tapText(tester, 'Svuota');
+    expect(server.calls.length, sent); // la TV non riceve niente
+    expect(text(), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('TV da abbinare: il codice che compare sulla TV, poi si comanda', (tester) async {
     screen(tester, const Size(430, 1400));
     final server = FakeServer(tv: FakeServer.livingRoomTv(paired: false));
@@ -273,10 +313,11 @@ void main() {
     expect(find.text('La TV va abbinata'), findsOneWidget);
     await tapText(tester, 'Abbina la TV');
     expect(server.calls, contains('POST tv/abbina'));
-    await tester.enterText(find.byType(TextField), '000000');
+    final code = find.byKey(const ValueKey('codice-tv')); // sotto c'è anche la tastiera
+    await tester.enterText(code, '000000');
     await tapText(tester, 'Abbina');
     expect(find.textContaining('Codice sbagliato'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'a1b2c3');
+    await tester.enterText(code, 'a1b2c3');
     await tapText(tester, 'Abbina');
     expect(server.bodies['POST tv/abbina/codice'], {'code': 'a1b2c3'});
     expect(find.text('La TV va abbinata'), findsNothing);

@@ -1,5 +1,5 @@
-// La TV della sala: accesa o spenta, il volume, le frecce del telecomando, le app e, la prima volta,
-// l'abbinamento con il codice che compare sulla TV.
+// La TV della sala: accesa o spenta, il volume, le frecce del telecomando, la tastiera per scrivere
+// nel browser e nelle ricerche, le app e, la prima volta, l'abbinamento con il codice che compare sulla TV.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -91,6 +91,16 @@ class TvPage extends ConsumerWidget {
             const SectionTitle('Telecomando'),
             const SizedBox(height: 12),
             _Pad(enabled: ready, onKey: (k) => send({'tasto': k})),
+            const SizedBox(height: 28),
+            const SectionTitle('Tastiera'),
+            const SizedBox(height: 4),
+            Text(
+              'Apri sulla TV il campo dove scrivere, come la barra del browser o una ricerca, poi scrivi qui: '
+              'le lettere compaiono sulla TV mentre scrivi.',
+              style: c.text(TextScale.sm, leading: 1.4, color: c.caption),
+            ),
+            const SizedBox(height: 8),
+            _Keyboard(key: const ValueKey('tastiera'), enabled: ready),
             if (tv.apps.isNotEmpty) ...[
               const SizedBox(height: 28),
               const SectionTitle('App'),
@@ -161,6 +171,109 @@ class _Pad extends StatelessWidget {
   }
 }
 
+/// La tastiera: quello che si scrive qui va nel campo attivo della TV mentre lo si scrive, e quello
+/// che si cancella si cancella anche lì. Un comando alla volta: le lettere scritte mentre uno è in
+/// viaggio partono insieme subito dopo. «Invio» lo manda alla TV, «Svuota» pulisce solo qui (per
+/// esempio quando sulla TV si passa a un altro campo).
+class _Keyboard extends ConsumerStatefulWidget {
+  const _Keyboard({super.key, required this.enabled});
+
+  final bool enabled;
+
+  @override
+  ConsumerState<_Keyboard> createState() => _KeyboardState();
+}
+
+class _KeyboardState extends ConsumerState<_Keyboard> {
+  final _field = TextEditingController();
+
+  /// Il testo che il campo della TV ha ricevuto da qui.
+  String _sent = '';
+  Future<void>? _sending;
+
+  /// Cresce quando si svuota: un invio in corso non deve cancellare sulla TV quello che c'era.
+  int _round = 0;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    _sending ??= _drain().whenComplete(() => _sending = null);
+  }
+
+  Future<void> _drain() async {
+    final round = _round;
+    while (mounted && round == _round && _field.text != _sent) {
+      final target = _field.text;
+      var same = 0;
+      while (same < _sent.length && same < target.length && _sent[same] == target[same]) {
+        same++;
+      }
+      final body = <String, dynamic>{
+        if (_sent.length > same) 'cancella': _sent.length - same,
+        if (target.length > same) 'testo': target.substring(same),
+      };
+      final error = await ref.read(tvProvider.notifier).command(body);
+      if (!mounted || round != _round) return;
+      if (error != null) {
+        showToast(context, error, error: true);
+        return;
+      }
+      _sent = target;
+    }
+  }
+
+  void _clearHere() {
+    _round++;
+    _field.clear();
+    _sent = '';
+  }
+
+  Future<void> _enter() async {
+    if (_sending case final sending?) await sending;
+    if (!mounted) return;
+    final error = await ref.read(tvProvider.notifier).command({'tasto': 'invio'});
+    if (!mounted) return;
+    if (error != null) {
+      showToast(context, error, error: true);
+      return;
+    }
+    _clearHere();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _field,
+          enabled: widget.enabled,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.go,
+          onChanged: (_) => _changed(),
+          onSubmitted: (_) => _enter(),
+          style: c.text(TextScale.md, leading: 1.3, color: c.textBody),
+          decoration: const InputDecoration(hintText: 'Scrivi sulla TV'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            CasaButton(label: 'Invio', icon: Icons.keyboard_return_rounded, onPressed: widget.enabled ? _enter : null),
+            const SizedBox(width: 8),
+            CasaButton(label: 'Svuota', kind: ButtonKind.ghost, tooltip: 'Svuota il campo qui, senza cancellare sulla TV', onPressed: _clearHere),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// La prima volta: «Abbina la TV» fa comparire un codice sulla TV, che si scrive qui.
 class _Pairing extends ConsumerStatefulWidget {
   const _Pairing();
@@ -217,6 +330,7 @@ class _PairingState extends ConsumerState<_Pairing> {
           const SizedBox(height: 12),
           if (_asked) ...[
             TextField(
+              key: const ValueKey('codice-tv'),
               controller: _code,
               maxLength: 6,
               autofocus: true,
