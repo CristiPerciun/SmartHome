@@ -8,6 +8,9 @@
 //   data-zoom    false: no zoom; pinch: zoom only with two fingers on touch screens (the wheel keeps scrolling the page)
 //   data-rooms   rooms that may light up, prepared at once: "soggiorno,cucina"
 //   data-fit     camera distance factor (1 = as on the model page, below 1 = closer)
+//   data-inset   CSS pixels at the bottom of the canvas that the page covers with its own content: the house is framed
+//                in the part above, and the picture ends there with the faded edge. A change moves with the camera,
+//                on the same clock, and the canvas keeps its size (a canvas that changes size is emptied)
 // A tap on a room (from outside: on a lit window) puts its id in event.casaRoom of the click and in canvas.dataset.pick,
 // and fires a bubbling "casa3d:pick" event with detail.room.
 // View changes start from what is drawn at that moment (also in the middle of another move) and move everything
@@ -140,7 +143,7 @@ const GAP = 7;
 // lamps of the rooms the model does not draw as a floor (ids of casa-server)
 const SPOTS = { scala: { x: 443, y: 905, z: 470, f: 1 }, giardino: { x: 251, y: 1420, z: 420, f: -1 } };
 const ATTRS = ['data-view', 'data-floor', 'data-room', 'data-select', 'data-lit', 'data-dark', 'data-bg', 'data-ground',
-  'data-accent', 'data-labels', 'data-controls', 'data-zoom', 'data-fit'];
+  'data-accent', 'data-labels', 'data-controls', 'data-zoom', 'data-fit', 'data-inset'];
 
 // ---------------------------------------------------------------- geometry helpers (as on the model page)
 function paint(g, side, top = side, cutY = null) {
@@ -245,6 +248,7 @@ function readOpts(c) {
     view: d.view || 'out', floor: num(d.floor), room: d.room || null, select: d.select === undefined ? null : d.select,
     lit, litKey: d.lit || '', dark: bool(d.dark, false), bg: d.bg || null, ground: d.ground || null, accent: d.accent || null,
     labels: bool(d.labels, true), controls: bool(d.controls, true), zoom: d.zoom === 'pinch' ? 'pinch' : bool(d.zoom, true), fit: num(d.fit) || 1,
+    inset: Math.max(0, num(d.inset) || 0),
     rooms: (d.rooms || '').split(',').map((s) => s.trim()).filter(Boolean),
   };
 }
@@ -924,14 +928,36 @@ function create(canvas) {
   // fade that edge into the page; in a room and in the whole house it is not cut, so the canvas goes back
   // to plain once the camera is there
   const fades = (mode) => mode === 'out' || mode === 'floor';
-  // how much the bottom edge fades into the page, 0..1; during a move it follows the camera
-  let maskNow = -1, mask0 = 0, mask1 = 0;
+  // how much the bottom edge fades into the page, 0..1; during a move it follows the camera. With an inset the edge is
+  // the top of the page's content, and the picture under it is not shown
+  let maskNow = -1, maskInset = -1, mask0 = 0, mask1 = 0;
   function setMask(v) {
-    if (Math.abs(v - maskNow) < 0.002) return;
+    if (Math.abs(v - maskNow) < 0.002 && Math.abs(insetNow - maskInset) < 0.25) return;
     maskNow = v;
-    const m = v < 0.002 ? '' : `linear-gradient(to bottom, #000 76%, rgba(0, 0, 0, ${(1 - v).toFixed(3)}) 100%)`;
+    maskInset = insetNow;
+    const h = canvas.clientHeight;
+    let m = '';
+    if (insetNow >= 0.25 && h) {
+      const end = Math.max(0, h - insetNow);
+      m = `linear-gradient(to bottom, #000 ${(end * 0.76).toFixed(1)}px, rgba(0, 0, 0, ${(1 - v).toFixed(3)}) ${end.toFixed(1)}px, transparent ${end.toFixed(1)}px)`;
+    } else if (v >= 0.002) m = `linear-gradient(to bottom, #000 76%, rgba(0, 0, 0, ${(1 - v).toFixed(3)}) 100%)`;
     canvas.style.maskImage = m;
     canvas.style.webkitMaskImage = m;
+  }
+  // the inset drawn now (it moves from inset0 to inset1 with the camera): the camera frames the part of the canvas above
+  // it, and its picture goes on below, under the page's content
+  let insetNow = 0, inset0 = 0, inset1 = 0;
+  const insetFor = (i) => Math.max(0, Math.min(i, canvas.clientHeight * 0.8));
+  function applyInset(i) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    insetNow = insetFor(i);
+    const hv = h - insetNow;
+    camera.aspect = w / hv;
+    if (insetNow >= 0.25) camera.setViewOffset(w, hv, 0, 0, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    setMask(Math.max(0, maskNow));
   }
   function applyVisibility() {
     for (const ob of tagged) ob.visible = visibleFor(ob);
@@ -1004,9 +1030,15 @@ function create(canvas) {
       if (c) [hNow[key], aNow[key]] = cutPose(c, tweenK);
       else { hNow[key] = lv[key] ? hiOf(key) : loOf(key); aNow[key] = 0; }
     }
+    // the new view is framed in the part of the canvas that the page's content leaves free when the move ends...
+    inset0 = insetNow;
+    inset1 = insetFor(o.inset);
+    applyInset(inset1);
     resolveView();
     const [t, p, e] = viewPose();
     if (animate && !reduced) {
+      // ...while the frames until then still start from the inset drawn now
+      applyInset(inset0);
       // the floors that change are cut away from the top or rebuilt from the bottom, one after the other, each in its
       // part of the move; the garden during the whole move
       const cuts = {};
@@ -1205,6 +1237,8 @@ function create(canvas) {
   function pickAt(ev) {
     const b = canvas.getBoundingClientRect();
     if (!b.width || !b.height) return null;
+    // under the page's content there is no house to touch
+    if (ev.clientY - b.top > b.height * (1 - insetNow / (canvas.clientHeight || 1))) return null;
     ndc.set(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (st.mode === 'out') {
@@ -1273,9 +1307,10 @@ function create(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     fitPixels(true);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    applyInset(tween ? insetNow : o.inset);
     if (!userMoved && !tween) go(false);
+    // a new size empties the canvas: draw it again now, before the page is painted, so no frame shows it empty
+    if (firstShown) renderer.render(scene, camera);
     wake(60);
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
@@ -1312,6 +1347,8 @@ function create(canvas) {
         }
       }
       if (mv) stepCuts(k);
+      // the free part of the canvas grows or shrinks on the camera's clock
+      if (inset0 !== inset1) applyInset(k >= 1 ? inset1 : inset0 + (inset1 - inset0) * k);
       setMask(mask0 + (mask1 - mask0) * k);
       if (k >= 1) { tween = null; tweenK = 0; endMove(); }
       busy = true;
@@ -1340,7 +1377,7 @@ function create(canvas) {
   // ---------------------------------------------------------------- attributes in, first frame
   function sync() {
     const n = readOpts(canvas);
-    const viewChanged = n.view !== o.view || n.floor !== o.floor || n.room !== o.room || n.fit !== o.fit;
+    const viewChanged = n.view !== o.view || n.floor !== o.floor || n.room !== o.room || n.fit !== o.fit || n.inset !== o.inset;
     const selectChanged = n.select !== o.select;
     const themeChanged = n.dark !== o.dark || n.bg !== o.bg || n.ground !== o.ground || n.accent !== o.accent;
     o = n;

@@ -92,9 +92,10 @@ enum FloorFilter {
   /// casa da fuori.
   int? get level => switch (this) { terra => 0, primo => 1, secondo => 2, _ => null };
 
-  /// Il titolo sopra le luci della scheda.
+  /// Il nome per esteso della scheda: il titolo sopra le luci di un piano, e quello che si legge
+  /// tenendo premuta la sua icona nella barra in basso.
   String get title => switch (this) {
-        casa => 'Luci',
+        casa => 'Casa',
         terra => 'Piano terra',
         primo => 'Primo piano',
         secondo => 'Secondo piano',

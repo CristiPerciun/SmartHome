@@ -1,12 +1,13 @@
 // Le barre del telefono attorno all'app installata: la barra di stato (con la Dynamic Island) dello
-// sfondo del tema in uso, anche cambiandolo con l'app aperta; la fine della Casa (l'ultima luce) sopra
-// l'indicatore Home; e web/index.html con gli stessi colori del tema e senza black-translucent.
+// sfondo del tema in uso, anche cambiandolo con l'app aperta; la fine della Casa, la barra delle schede,
+// sopra l'indicatore Home; e web/index.html con gli stessi colori del tema e senza black-translucent.
 import 'dart:io';
 
 import 'package:casa_app/main.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/state/settings.dart';
 import 'package:casa_app/theme.dart';
+import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/system_bars.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,21 +71,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('la fine della Casa, l\'ultima luce, resta sopra l\'indicatore Home', (tester) async {
+  testWidgets('la fine della Casa, la barra delle schede, resta sopra l\'indicatore Home', (tester) async {
     final bars = await pumpCasa(tester);
-    // «Esco di casa» è una carta che scorre con la pagina: conta che la pagina finisca sopra l'indicatore
-    Future<double> gapUnderLast() async {
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000)); // fino in fondo
-      await tester.pumpAndSettle();
-      return phone.height - tester.getBottomLeft(find.text('Lampada')).dy;
-    }
-
-    final gap = await gapUnderLast(); // lo spazio sotto l'ultima luce, senza indicatore
-    expect(gap, greaterThan(0));
+    double bottom() => tester.getBottomLeft(find.byType(FloorBar)).dy;
+    // le carte stanno subito sopra la barra, che sta ferma in fondo
+    expect(tester.getTopLeft(find.byType(FloorBar)).dy, greaterThan(tester.getBottomLeft(find.text('Luci accese')).dy));
+    expect(bottom(), phone.height); // senza indicatore arriva in fondo
 
     bars.insets.value = const EdgeInsets.only(bottom: 34);
     await tester.pumpAndSettle();
-    expect(await gapUnderLast(), moreOrLessEquals(gap + 34)); // sale quanto l'indicatore
+    expect(bottom(), phone.height - 34); // sale quanto l'indicatore
     await tester.pumpWidget(const SizedBox());
   });
 

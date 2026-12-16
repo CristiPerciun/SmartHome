@@ -174,9 +174,9 @@ void main() {
       expect(labels(), ['Luce garage', 'Faretti', 'Lampada']); // il Lampadario non ha stanza, la tapparella non c'è
       expect(container.read(floorTabsProvider), [FloorFilter.casa, FloorFilter.terra, FloorFilter.primo, FloorFilter.secondo]);
       expect([for (final f in FloorFilter.values) f.label], ['Casa', 'Terra', 'Primo', 'Secondo', 'Fuori']);
-      // il piano che ogni scheda apre nella casa 3D, e il titolo sopra le sue luci
+      // il piano che ogni scheda apre nella casa 3D, e il nome per esteso (il titolo sopra le luci di un piano)
       expect([for (final f in FloorFilter.values) f.level], [null, 0, 1, 2, null]);
-      expect([for (final f in FloorFilter.values) f.title], ['Luci', 'Piano terra', 'Primo piano', 'Secondo piano', 'Fuori']);
+      expect([for (final f in FloorFilter.values) f.title], ['Casa', 'Piano terra', 'Primo piano', 'Secondo piano', 'Fuori']);
 
       container.read(floorFilterProvider.notifier).show(FloorFilter.primo);
       expect(labels(), ['Faretti']);

@@ -1,12 +1,13 @@
 // Le schermate con il server e l'accesso finti: la Casa della bozza «A · Orizzonte» (telefono e schermo
-// largo) con le carte di stato e di azione, «Entro in casa» con la scelta delle luci, le schede dei piani
-// e le righe delle luci, la pagina «Regola» di un dimmer, Impostazioni dal pulsante in alto con il foglio
-// «nome e stanza», il tema, l'accesso e la sessione chiusa.
+// largo) con le carte di stato e le azioni piccole, «Entro in casa» con la scelta delle luci, le schede
+// dei piani con le righe delle luci, la pagina «Regola» di un dimmer, Impostazioni dal pulsante in alto
+// con il foglio «nome e stanza», il tema, l'accesso e la sessione chiusa.
 import 'package:casa_app/main.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/ui/account_sheets.dart';
 import 'package:casa_app/theme.dart';
 import 'package:casa_app/ui/arrival_sheet.dart';
+import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/home_page.dart';
 import 'package:casa_app/ui/house_3d.dart';
 import 'package:casa_app/ui/widgets.dart';
@@ -24,8 +25,18 @@ void screen(WidgetTester tester, Size size) {
 
 Finder switchOf(String label) => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == label);
 
-/// Una scheda dei piani («Casa» è anche il titolo in alto).
-Finder tabOf(String label) => find.descendant(of: find.byType(PillTabs), matching: find.text(label));
+/// Un'azione piccola della Casa, che ha solo l'icona: «Esco di casa», «Entro in casa», la TV.
+Finder actionOf(String label) => find.byWidgetPredicate((w) => w is ActionTile && w.label == label);
+
+ActionTile actionTile(WidgetTester tester, String label) => tester.widget<ActionTile>(actionOf(label));
+
+/// Una scheda dei piani nella barra in basso: ha solo l'icona, il nome per esteso è nel suggerimento.
+Finder tabOf(String label) => find.byWidgetPredicate((w) => w is FloorTabButton && w.filter.label == label);
+
+Future<void> tapTab(WidgetTester tester, String label) async {
+  await tester.tap(tabOf(label));
+  await tester.pumpAndSettle();
+}
 
 /// Tocca un testo (o un pulsante) anche se è fuori vista: la Casa scorre.
 /// Con [last] l'ultimo di quei testi (il «100%» delle scelte rapide, dopo quello sotto il cursore).
@@ -44,57 +55,107 @@ Future<void> openSettingsPage(WidgetTester tester) async {
 
 void main() {
   for (final (name, size) in [('sul telefono', const Size(430, 1400)), ('sullo schermo largo', const Size(1280, 1100))]) {
-    testWidgets('Casa $name: carte di stato e azioni, schede dei piani, interruttore, «Esco di casa»', (tester) async {
+    testWidgets('Casa $name: carte di stato e azioni, le luci nelle schede dei piani, interruttore, «Esco di casa»', (tester) async {
       screen(tester, size);
       final server = FakeServer();
       await tester.pumpWidget(app(server, const HomePage()));
       await tester.pumpAndSettle();
 
       expect(find.text('LUNEDÌ 14 DICEMBRE'), findsOneWidget);
-      expect(find.text('Stato'), findsOneWidget);
-      expect(find.text('1 Shelly non risponde'), findsOneWidget); // il Portico
+      expect(find.text('1 Shelly non risponde'), findsOneWidget); // «Stato»: il Portico
       expect(find.text('Luci accese'), findsOneWidget);
       expect(find.text('Soggiorno · Camera sul retro'), findsOneWidget);
       expect(find.text('2 / 3'), findsOneWidget); // accese su quelle delle stanze
-      expect(find.text('Esco di casa'), findsOneWidget);
-      expect(find.text('Entro in casa'), findsOneWidget);
-      expect(find.text('Scegli le luci da accendere'), findsOneWidget);
+      expect(actionOf('Esco di casa'), findsOneWidget);
+      expect(actionOf('Entro in casa'), findsOneWidget);
+      expect(actionTile(tester, 'Entro in casa').hint, 'Scegli le luci da accendere');
+      // nessuna delle due è piena: ci sono luci accese e quelle dell'arrivo non sono ancora scelte
+      expect((actionTile(tester, 'Esco di casa').active, actionTile(tester, 'Entro in casa').active), (false, false));
+      // come i comandi dell'app dell'auto: a sinistra le due azioni piccole, affiancate, e sotto «Stato»,
+      // larga quanto loro e alta uguale; a destra «Luci accese», alta quanto le due righe
+      Rect card(String text) => tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(Material)).first);
+      final leave = tester.getRect(actionOf('Esco di casa')), arrive = tester.getRect(actionOf('Entro in casa'));
+      final status = card('1 Shelly non risponde'), lights = card('Luci accese');
+      void same(double actual, double expected, String what) => expect(actual, moreOrLessEquals(expected), reason: what);
+      same(arrive.top, leave.top, 'Entro accanto a Esco');
+      same(arrive.width, leave.width, 'Entro larga come Esco');
+      same(arrive.height, leave.height, 'Entro alta come Esco');
+      same(arrive.left - leave.right, 12, 'lo spazio fra Esco ed Entro');
+      same(status.left, leave.left, 'Stato sotto Esco');
+      same(status.right, arrive.right, 'Stato larga quanto le due');
+      same(status.top - leave.bottom, 12, 'lo spazio sopra Stato');
+      same(status.height, leave.height, 'Stato alta come le azioni');
+      same(lights.top, leave.top, 'Luci accese in alto');
+      same(lights.bottom, status.bottom, 'Luci accese alta quanto le due righe');
+      same(lights.left - arrive.right, 12, 'lo spazio prima di Luci accese');
+      expect(leave.height, greaterThanOrEqualTo(ActionTile.minHeight));
+      final phone = size.width < wideLayout;
+      final canvasOnCasa = tester.getSize(find.byType(House3D));
+      final insetOnCasa = tester.widget<House3D>(find.byType(House3D)).inset;
+      if (phone) {
+        // sul telefono le carte stanno in basso, subito sopra la barra, e la casa prende tutto lo spazio sopra;
+        // la sua tela arriva sempre fino alla barra, e la casa sa quanto ne coprono le carte
+        final bar = tester.getRect(find.byType(FloorBar));
+        same(bar.top - lights.bottom, 16, 'le carte sopra la barra');
+        same(tester.getRect(find.byType(House3D)).bottom, bar.top, 'la tela della casa fino alla barra');
+        same(tester.widget<House3D>(find.byType(House3D)).inset, bar.top - (leave.top - 8), 'la casa coperta dalle carte');
+      }
+      expect(find.text('TV'), findsNothing); // la TV sta nella scheda del suo piano
       for (final tab in ['Casa', 'Terra', 'Primo', 'Secondo']) {
         expect(tabOf(tab), findsOneWidget, reason: tab);
       }
       expect(tabOf('Fuori'), findsNothing); // niente in giardino
+      // le schede sono icone nella barra in basso, sotto le carte; il nome per esteso è nel suggerimento
+      expect(tester.getTopLeft(tabOf('Casa')).dy, greaterThan(tester.getBottomLeft(find.text('Luci accese')).dy));
+      expect(tester.widget<FloorTabButton>(tabOf('Casa')).selected, isTrue);
+      expect(find.byTooltip('Secondo piano'), findsOneWidget);
+      // su «Casa» solo le carte: le luci stanno nelle schede dei piani
       for (final light in ['Luce garage', 'Faretti', 'Lampada']) {
-        expect(find.text(light), findsOneWidget, reason: light);
+        expect(find.text(light), findsNothing, reason: light);
       }
-      expect(find.text('Tapparella'), findsNothing); // non è automatizzata
-      expect(find.text('Lampadario'), findsNothing); // senza stanza: solo in Impostazioni
+      expect(find.byType(DeviceRow), findsNothing);
       expect(find.byType(House3D), findsOneWidget);
 
+      // in nessun piano la tapparella (non è automatizzata) né il lampadario (senza stanza: solo in Impostazioni)
+      for (final tab in ['Terra', 'Primo', 'Secondo']) {
+        await tapTab(tester, tab);
+        expect(find.byType(DeviceRow), findsOneWidget, reason: tab);
+        expect(find.text('Tapparella'), findsNothing, reason: tab);
+        expect(find.text('Lampadario'), findsNothing, reason: tab);
+      }
+
+      // un piano: la casa 3D apre quel piano e sotto ci sono le sue luci; le carte stanno solo su «Casa»
+      expect(find.text('Lampada'), findsOneWidget);
+      expect(find.text('Faretti'), findsNothing);
+      expect(find.text('Secondo piano'), findsOneWidget);
+      expect(actionOf('Esco di casa'), findsNothing);
+      expect(find.text('1 Shelly non risponde'), findsNothing);
+      final house = tester.widget<House3D>(find.byType(House3D));
+      expect((house.camera, house.floor, house.labels), (HouseCamera.floor, 2, true));
+      // cambiando scheda la tela della casa non cambia misura (si svuoterebbe e per un attimo sarebbe nera):
+      // cambia solo quanto ne copre il contenuto, e la casa ci va con il suo movimento
+      expect(tester.getSize(find.byType(House3D)), canvasOnCasa);
+      if (phone) expect(house.inset, isNot(insetOnCasa));
+
+      await tapTab(tester, 'Primo');
       await tester.ensureVisible(switchOf('Faretti'));
       await tester.pumpAndSettle();
       await tester.tap(switchOf('Faretti'));
       await tester.pumpAndSettle();
       expect(server.bodies['POST devices/c4dd57000002/channels/1'], {'on': false});
       expect(tester.widget<CasaSwitch>(switchOf('Faretti')).value, isFalse);
-      expect(find.text('1 / 3'), findsOneWidget);
-      expect(find.text('Camera sul retro'), findsOneWidget); // ora la carta dice solo questa stanza
       expect(find.text('Faretti'), findsOneWidget); // la riga non si è spostata via
 
-      // un piano: la casa 3D apre quel piano, le carte stanno solo su «Casa»
-      await tapText(tester, 'Secondo');
-      expect(find.text('Lampada'), findsOneWidget);
-      expect(find.text('Faretti'), findsNothing);
-      expect(find.text('Secondo piano'), findsOneWidget);
-      expect(find.text('Esco di casa'), findsNothing);
-      expect(find.text('Stato'), findsNothing);
-      final house = tester.widget<House3D>(find.byType(House3D));
-      expect((house.camera, house.floor, house.labels), (HouseCamera.floor, 2, true));
-
+      // su «Casa» le carte contano la luce spenta
       await tester.tap(tabOf('Casa'));
       await tester.pumpAndSettle();
-      expect(find.text('Faretti'), findsOneWidget);
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.text('Camera sul retro'), findsOneWidget); // ora la carta dice solo questa stanza
       expect(tester.widget<House3D>(find.byType(House3D)).floor, isNull);
-      await tapText(tester, 'Esco di casa');
+      await tester.ensureVisible(actionOf('Esco di casa'));
+      await tester.pumpAndSettle();
+      await tester.tap(actionOf('Esco di casa'));
+      await tester.pumpAndSettle();
       expect(server.calls, contains('POST scenes/all-off'));
       expect(find.text('Spente 2 luci'), findsOneWidget);
 
@@ -132,7 +193,7 @@ void main() {
     await tester.pumpAndSettle();
     Finder inSheet(String text) => find.descendant(of: find.byType(ArrivalSheet), matching: find.text(text));
 
-    await tester.tap(find.text('Entro in casa'));
+    await tester.tap(actionOf('Entro in casa'));
     await tester.pumpAndSettle();
     expect(inSheet('Le luci da accendere quando entri. La scelta resta su questo telefono.'), findsOneWidget);
     await tester.tap(inSheet('Luce garage'));
@@ -142,17 +203,17 @@ void main() {
     expect(prefs.read('casa.entro'), 'a4cf12000001/0');
     expect(server.bodies['POST devices/a4cf12000001/channels/0'], {'on': true});
     expect(find.text('Accesa 1 luce'), findsOneWidget);
-    expect(find.text('Accende 1 luce'), findsOneWidget);
+    expect(actionTile(tester, 'Entro in casa').hint, 'Accende 1 luce. Tieni premuto per scegliere le luci');
 
     // la seconda volta accende subito, senza foglio
     server.bodies.clear();
-    await tester.tap(find.text('Entro in casa'));
+    await tester.tap(actionOf('Entro in casa'));
     await tester.pumpAndSettle();
     expect(find.byType(ArrivalSheet), findsNothing);
     expect(server.bodies['POST devices/a4cf12000001/channels/0'], {'on': true});
 
     // tenendola premuta si cambia la scelta
-    await tester.longPress(find.text('Entro in casa'));
+    await tester.longPress(actionOf('Entro in casa'));
     await tester.pumpAndSettle();
     expect(find.byType(ArrivalSheet), findsOneWidget);
     await tester.tap(inSheet('Annulla'));
@@ -167,6 +228,7 @@ void main() {
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
 
+    await tapTab(tester, 'Secondo'); // la Lampada è nella camera sul retro
     await tapText(tester, 'Lampada');
     expect(find.text('Luminosità'), findsOneWidget);
     expect(find.text('Camera sul retro · Shelly Camera retro'), findsOneWidget);
@@ -179,6 +241,7 @@ void main() {
     expect(find.text('Luminosità'), findsNothing);
 
     // la riga di un interruttore non apre nulla: si usa l'interruttore
+    await tapTab(tester, 'Terra');
     await tapText(tester, 'Luce garage');
     expect(find.text('Luminosità'), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -192,13 +255,16 @@ void main() {
     const call = 'POST devices/c4dd57000003/channels/0';
     final dimmer = find.byWidgetPredicate((w) => w is CasaDimmerSlider && w.label == 'Lampada');
 
+    await tapTab(tester, 'Primo');
+    expect(switchOf('Faretti'), findsOneWidget); // le altre luci tengono l'interruttore
+    final switchWidth = tester.getSize(switchOf('Faretti')).width;
+    await tapTab(tester, 'Secondo');
     expect(dimmer, findsOneWidget);
     expect(switchOf('Lampada'), findsNothing); // niente interruttore per il dimmer
-    expect(switchOf('Faretti'), findsOneWidget); // le altre luci lo tengono
     final shown = tester.widget<CasaDimmerSlider>(dimmer);
     expect((shown.on, shown.level), (true, 60));
     expect(tester.getSize(dimmer).width, 120); // il canale è più lungo dell'interruttore
-    expect(tester.getSize(switchOf('Faretti')).width, lessThan(120));
+    expect(switchWidth, lessThan(120));
     await tester.ensureVisible(dimmer);
     await tester.pumpAndSettle();
     final box = tester.getRect(dimmer);
@@ -229,23 +295,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  Finder tvSwitch() => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accendi o spegni la TV');
+  Finder tvSwitch() => switchOf('Accendi o spegni la TV');
 
-  testWidgets('TV: la carta con l\'interruttore, il telecomando con volume, frecce e app', (tester) async {
+  testWidgets('TV: nella scheda del secondo piano con l\'interruttore; la riga apre il telecomando con volume, frecce e app', (tester) async {
     screen(tester, const Size(430, 1400));
     final server = FakeServer(tv: FakeServer.livingRoomTv());
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
 
+    // la scheda Casa ha solo gli scenari e lo stato di tutta la casa: la TV sta con le luci del suo piano
+    expect(find.text('TV'), findsNothing);
+    expect(tvSwitch(), findsNothing);
+    await tapTab(tester, 'Secondo');
+    expect(find.text('Lampada'), findsOneWidget);
     expect(find.text('Sala · Spenta'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('TV')).dy, greaterThan(tester.getTopLeft(find.text('Lampada')).dy)); // dopo le luci
+
     await tester.ensureVisible(tvSwitch());
     await tester.pumpAndSettle();
     await tester.tap(tvSwitch());
     await tester.pumpAndSettle();
     expect(server.bodies['POST tv'], {'on': true});
     expect(find.text('Sala · Accesa'), findsOneWidget);
+    expect(tester.widget<CasaSwitch>(tvSwitch()).value, isTrue);
 
-    // il resto della carta apre il telecomando
+    // il resto della riga apre il telecomando
     await tapText(tester, 'TV');
     expect(find.text('Telecomando'), findsOneWidget);
     expect(find.text('Volume 12'), findsOneWidget);
@@ -258,6 +332,11 @@ void main() {
     await tapText(tester, 'Netflix');
     expect(server.bodies['POST tv'], {'app': 'netflix'});
     expect(find.text('Sala · Accesa · Netflix'), findsOneWidget);
+
+    // tornando indietro, la riga dice l'app aperta
+    await tester.tap(find.byTooltip('Torna alla casa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sala · Accesa · Netflix'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -266,6 +345,7 @@ void main() {
     final server = FakeServer(tv: FakeServer.livingRoomTv());
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
+    await tapTab(tester, 'Secondo');
     await tapText(tester, 'TV');
     expect(find.text('Tastiera'), findsOneWidget);
     final field = find.byType(TextField);
@@ -306,8 +386,9 @@ void main() {
     final server = FakeServer(tv: FakeServer.livingRoomTv(paired: false));
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
+    await tapTab(tester, 'Secondo');
     expect(find.text('Sala · Da abbinare'), findsOneWidget);
-    expect(tvSwitch(), findsNothing); // niente interruttore sulla carta finché non è abbinata
+    expect(tester.widget<CasaSwitch>(tvSwitch()).onChanged, isNull); // l'interruttore resta fermo finché non è abbinata
 
     await tapText(tester, 'TV');
     expect(find.text('La TV va abbinata'), findsOneWidget);
@@ -325,14 +406,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('senza TV sul server, o con un server di prima della TV, la carta non c\'è', (tester) async {
+  testWidgets('senza TV sul server, o con un server di prima della TV, la riga non c\'è', (tester) async {
     screen(tester, const Size(430, 1400));
     final server = FakeServer(); // GET tv: 404
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
-    expect(server.calls, contains('GET tv'));
-    expect(find.text('Esco di casa'), findsOneWidget);
+    expect(server.calls, contains('GET tv')); // chiesta già sulla scheda Casa
+    expect(actionOf('Esco di casa'), findsOneWidget);
+    await tapTab(tester, 'Secondo');
+    expect(find.text('Lampada'), findsOneWidget);
     expect(find.text('TV'), findsNothing);
+    expect(tvSwitch(), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -350,7 +434,7 @@ void main() {
     expect(find.text('Luce garage'), findsOneWidget);
     expect(find.text('Faretti'), findsNothing);
     expect((house().camera, house().floor), (HouseCamera.floor, 0)); // a sinistra solo il piano terra
-    expect(find.text('Esco di casa'), findsNothing); // le carte stanno su «Casa»
+    expect(actionOf('Esco di casa'), findsNothing); // le carte stanno su «Casa»
 
     house().onPick!('bagno-pt'); // stessa scheda, nessuna luce in più
     await tester.pumpAndSettle();
@@ -368,7 +452,7 @@ void main() {
     server.down = false;
     await tester.tap(find.text('Riprova'));
     await tester.pumpAndSettle();
-    expect(find.text('Esco di casa'), findsOneWidget);
+    expect(actionOf('Esco di casa'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -403,7 +487,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Torna alla casa'));
     await tester.pumpAndSettle();
-    expect(find.text('Esco di casa'), findsOneWidget);
+    expect(actionOf('Esco di casa'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -497,7 +581,7 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'giusta');
     await tester.tap(find.text('Entra'));
     await tester.pumpAndSettle();
-    expect(find.text('Esco di casa'), findsOneWidget);
+    expect(actionOf('Esco di casa'), findsOneWidget);
     expect(auth.remembered, isFalse); // la sessione finirà chiudendo l'app
 
     await openSettingsPage(tester);

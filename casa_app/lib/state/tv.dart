@@ -5,10 +5,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
+import '../house.dart';
 import '../models.dart';
 import 'home.dart';
 
 final tvProvider = NotifierProvider<TvNotifier, TvState>(TvNotifier.new);
+
+/// La scheda del piano dove sta la TV, insieme alle sue luci: la TV è al secondo piano. casa-server
+/// non dice ancora dove si trova.
+const tvTab = FloorFilter.secondo;
 
 class TvNotifier extends Notifier<TvState> {
   Timer? _timer;
