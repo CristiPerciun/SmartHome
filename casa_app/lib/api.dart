@@ -38,11 +38,14 @@ class DiscoverResult {
 }
 
 class AllOffResult {
-  const AllOffResult(this.turnedOff, this.failed, this.devices);
+  const AllOffResult(this.turnedOff, this.failed, this.devices, {this.heatingScenario, this.heatingError});
 
   final int turnedOff;
   final int failed;
   final List<Device> devices;
+
+  /// Lo scenario del riscaldamento che «Esco di casa» ha usato, e l'errore se non è partito.
+  final String? heatingScenario, heatingError;
 }
 
 class CasaApi {
@@ -89,10 +92,13 @@ class CasaApi {
   /// Spegne le luci accese che sono collegate a una stanza.
   Future<AllOffResult> allOff() async {
     final data = await _send('POST', 'scenes/all-off');
+    final heating = data['riscaldamento'] as Map<String, dynamic>?;
     return AllOffResult(
       (data['turned_off'] as num?)?.toInt() ?? 0,
       (data['failed'] as num?)?.toInt() ?? 0,
       devicesFromJson(data['devices']),
+      heatingScenario: heating?['scenario'] as String?,
+      heatingError: heating?['error'] as String?,
     );
   }
 
@@ -118,6 +124,34 @@ class CasaApi {
 
   /// Il codice di 6 caratteri che si legge sulla TV.
   Future<TvState> tvPairFinish(String code) async => TvState.fromJson(await _send('POST', 'tv/abbina/codice', {'code': code}));
+
+  /// Il riscaldamento. Un server senza termostato, o di prima del termostato (404), risponde «non configurato».
+  Future<HeatingState> heating() async {
+    try {
+      return HeatingState.fromJson(await _send('GET', 'termostato'));
+    } on ApiException catch (e) {
+      if (e.status == 404) return const HeatingState();
+      rethrow;
+    }
+  }
+
+  /// body: {'temperatura': 21.5} (finché non si cambia), con 'ore': 2 o 'fino_a': '07:00' a tempo;
+  /// {'modo': 'auto'} il programma, {'modo': 'spento'} solo l'antigelo.
+  Future<HeatingState> heatingCommand(Map<String, dynamic> body) async => HeatingState.fromJson(await _send('POST', 'termostato', body));
+
+  /// Fa rileggere subito il termostato dal cloud.
+  Future<HeatingState> heatingRefresh() async => HeatingState.fromJson(await _send('POST', 'termostato/aggiorna'));
+
+  Future<HeatingState> scenarioAdd(HeatingScenario s) async => HeatingState.fromJson(await _send('POST', 'termostato/scenari', s.toJson()));
+
+  Future<HeatingState> scenarioUpdate(String id, HeatingScenario s) async =>
+      HeatingState.fromJson(await _send('PATCH', 'termostato/scenari/${Uri.encodeComponent(id)}', s.toJson()));
+
+  Future<HeatingState> scenarioRemove(String id) async =>
+      HeatingState.fromJson(await _send('DELETE', 'termostato/scenari/${Uri.encodeComponent(id)}'));
+
+  Future<HeatingState> scenarioUse(String id) async =>
+      HeatingState.fromJson(await _send('POST', 'termostato/scenari/${Uri.encodeComponent(id)}/usa'));
 
   Future<Map<String, dynamic>> _send(String method, String path, [Map<String, dynamic>? body]) async {
     final token = await _token();

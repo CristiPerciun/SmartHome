@@ -18,6 +18,7 @@ import '../house.dart';
 import '../models.dart';
 import '../state/auth.dart';
 import '../state/focus.dart';
+import '../state/heating.dart';
 import '../state/home.dart';
 import '../state/tv.dart';
 import '../state/view.dart';
@@ -25,6 +26,7 @@ import '../theme.dart';
 import 'arrival_sheet.dart';
 import 'channel_page.dart';
 import 'floor_bar.dart';
+import 'heating.dart';
 import 'house_3d.dart';
 import 'settings_page.dart';
 import 'side_menu.dart';
@@ -118,7 +120,7 @@ class _PhoneCasaState extends ConsumerState<_PhoneCasa> {
       key: ValueKey(filter),
       onSize: (size) => _measured(filter, size),
       child: filter == FloorFilter.casa
-          ? const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 16), child: _Tiles())
+          ? const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 16), child: _CasaPanel())
           : Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
               child: Column(
@@ -242,7 +244,7 @@ class _WideCasa extends ConsumerWidget {
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         if (filter == FloorFilter.casa)
-                          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 12, bottom: 24), child: _Tiles()))
+                          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 12, bottom: 24), child: _CasaPanel()))
                         else ...[
                           SliverToBoxAdapter(
                             child: Padding(padding: const EdgeInsets.only(top: 12, bottom: 4), child: SectionTitle(filter.title)),
@@ -375,6 +377,22 @@ class _Tiles extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// La scheda Casa: le carte delle scene e dello stato e, larga sotto, «Riscaldamento» se il server ha
+/// un termostato.
+class _CasaPanel extends ConsumerWidget {
+  const _CasaPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final heating = ref.watch(heatingProvider.select((h) => h.configured));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [const _Tiles(), if (heating) ...[const SizedBox(height: 12), const HeatingTile()]],
     );
   }
 }
@@ -619,7 +637,15 @@ class _ArriveTile extends ConsumerWidget {
       final chosen = ref.read(arrivalLightsProvider);
       if (chosen.isEmpty) return;
       final notice = await ref.read(homeProvider.notifier).turnOn(chosen);
-      if (context.mounted) showToast(context, notice.message, error: notice.error);
+      var message = notice.message;
+      var error = notice.error;
+      final scenario = ref.read(heatingProvider).scenarios.where((s) => s.withArrive).firstOrNull;
+      if (scenario != null) {
+        final failed = await ref.read(heatingProvider.notifier).useScenario(scenario.id);
+        message += failed == null ? ' · riscaldamento «${scenario.name}»' : ' · riscaldamento: $failed';
+        error = error || failed != null;
+      }
+      if (context.mounted) showToast(context, message, error: error);
     }
 
     return ActionTile(
@@ -650,8 +676,9 @@ class _RowList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = ref.watch(homeRowsProvider);
     final rooms = ref.watch(homeProvider.select((s) => s.rooms));
-    final tvHere = ref.watch(floorFilterProvider) == tvTab;
-    final tv = ref.watch(tvProvider.select((t) => t.configured)) && tvHere;
+    final floor = ref.watch(floorFilterProvider);
+    final tv = ref.watch(tvProvider.select((t) => t.configured)) && floor == tvTab;
+    final heating = ref.watch(heatingProvider.select((h) => h.configured)) && floor == heatingTab;
     if (rows.isEmpty) {
       final anyRoom = ref.watch(roomGroupsProvider.select((g) => g.isNotEmpty));
       final none = ref.watch(homeProvider.select((s) => s.devices.isEmpty));
@@ -667,6 +694,7 @@ class _RowList extends ConsumerWidget {
                 : 'In Impostazioni scegli la stanza di ogni luce.',
           ),
           if (tv) ...[const SizedBox(height: 16), const TvRow()],
+          if (heating) ...[SizedBox(height: tv ? 0 : 16), const ThermostatRow()],
         ],
       );
     }
@@ -683,6 +711,7 @@ class _RowList extends ConsumerWidget {
       children: [
         for (final item in rows) DeviceRow(key: ValueKey(item.key), item: item, roomName: roomName(item.channel.room)),
         if (tv) const TvRow(key: ValueKey('tv')),
+        if (heating) const ThermostatRow(key: ValueKey('termostato')),
       ],
     );
   }

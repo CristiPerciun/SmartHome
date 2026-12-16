@@ -26,7 +26,13 @@ http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.by
     );
 
 class FakeServer {
-  FakeServer({this.down = false, this.tv});
+  FakeServer({this.down = false, this.tv, this.heating});
+
+  /// Il riscaldamento come lo direbbe GET termostato; null: un server senza termostato (404).
+  Map<String, dynamic>? heating;
+
+  /// Il termostato «Calore» di test/fixtures/termostato.json: scalda verso 21°, con quattro scenari.
+  static Map<String, dynamic> calore() => fixture('termostato.json') as Map<String, dynamic>;
 
   /// La TV come la direbbe GET tv; null: un server senza TV, di prima della TV (404).
   Map<String, dynamic>? tv;
@@ -94,6 +100,51 @@ class FakeServer {
     return jsonResponse({'detail': 'Not Found'}, 404);
   }
 
+  /// Il riscaldamento finto: i comandi cambiano temperatura e modo, gli scenari si aggiungono e si usano.
+  http.Response _heating(String call, Map<String, dynamic>? body) {
+    final h = heating;
+    if (h == null) return jsonResponse({'detail': 'Not Found'}, 404);
+    final t = (h['thermostats'] as List<dynamic>).first as Map<String, dynamic>;
+    final scenari = h['scenari'] as List<dynamic>;
+    Map<String, dynamic>? scenario(String id) => scenari.cast<Map<String, dynamic>>().where((s) => s['id'] == id).firstOrNull;
+    final id = call.split('/').length > 2 ? call.split('/')[2] : '';
+    switch (call) {
+      case 'GET termostato':
+      case 'POST termostato/aggiorna':
+        return jsonResponse(h);
+      case 'POST termostato':
+        if (body?['temperatura'] case final num v) {
+          t['setpoint'] = v;
+          t['mode'] = 'manual';
+        }
+        if (body?['modo'] case final String m) t['mode'] = {'auto': 'auto', 'manuale': 'manual', 'spento': 'off'}[m];
+        t['pending'] = true;
+        h['scenario'] = null;
+        return jsonResponse(h);
+      case 'POST termostato/scenari':
+        scenari.add({'id': 'nuovo', ...?body});
+        return jsonResponse(h);
+    }
+    final s = scenario(id);
+    if (s == null) return jsonResponse({'detail': 'Scenario non trovato'}, 404);
+    if (call.startsWith('POST termostato/scenari/') && call.endsWith('/usa')) {
+      t['mode'] = s['temperatura'] == null ? 'off' : 'manual';
+      t['setpoint'] = s['temperatura'] ?? t['setpoint'];
+      t['pending'] = true;
+      h['scenario'] = {'id': s['id'], 'nome': s['nome']};
+      return jsonResponse(h);
+    }
+    if (call.startsWith('PATCH termostato/scenari/')) {
+      s.addAll(body ?? const {});
+      return jsonResponse(h);
+    }
+    if (call.startsWith('DELETE termostato/scenari/')) {
+      scenari.remove(s);
+      return jsonResponse(h);
+    }
+    return jsonResponse({'detail': 'Not Found'}, 404);
+  }
+
   Future<http.Response> _handle(http.Request r) async {
     final path = r.url.path.replaceFirst('/casa/api/', '');
     final call = '${r.method} $path';
@@ -103,6 +154,9 @@ class FakeServer {
     if (sessionClosed) return jsonResponse({'detail': 'Sessione scaduta o chiusa: entra di nuovo'}, 401);
     final devices = (fixture('devices.json') as Map<String, dynamic>)['devices'];
     if (path == 'tv' || path.startsWith('tv/')) return _tv(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
+    if (path == 'termostato' || path.startsWith('termostato/')) {
+      return _heating(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
+    }
     switch (call) {
       case 'GET rooms':
         return jsonResponse(fixture('rooms.json'));

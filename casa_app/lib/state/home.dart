@@ -242,7 +242,11 @@ class HomeNotifier extends Notifier<HomeState> {
       if (result.failed > 0) {
         message += result.failed == 1 ? ' (1 non risponde)' : ' (${result.failed} non rispondono)';
       }
-      return Notice(message, error: result.failed > 0);
+      // il server usa anche lo scenario del riscaldamento scelto per «Esco di casa»
+      if (result.heatingScenario case final name?) {
+        message += result.heatingError == null ? ' · riscaldamento «$name»' : ' · riscaldamento: ${result.heatingError}';
+      }
+      return Notice(message, error: result.failed > 0 || result.heatingError != null);
     } on ApiException catch (e) {
       return Notice(e.message, error: true);
     } finally {

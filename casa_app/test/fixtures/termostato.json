@@ -1,0 +1,201 @@
+{
+ "configured": true,
+ "read": true,
+ "error": null,
+ "read_at": 1797238800.0,
+ "thermostats": [
+  {
+   "serial": "1C91-0001",
+   "name": "Calore",
+   "model": "1C.91",
+   "temperature": 20.5,
+   "humidity": 48,
+   "setpoint": 21.0,
+   "mode": "manual",
+   "season": "WINTER",
+   "battery": 89,
+   "battery_volts": 2.9,
+   "wifi": 3,
+   "status": "ON",
+   "update_minutes": 3,
+   "last_update": "2026-12-14T09:56:00",
+   "heating": true,
+   "age_minutes": 4,
+   "stale": false,
+   "pending": false,
+   "until": null,
+   "antifreeze": 5.0,
+   "program": [
+    {
+     "day": 1,
+     "segments": [
+      {
+       "from": 0,
+       "to": 390,
+       "temperature": 17.0
+      },
+      {
+       "from": 390,
+       "to": 1350,
+       "temperature": 21.0
+      },
+      {
+       "from": 1350,
+       "to": 1440,
+       "temperature": 17.0
+      }
+     ]
+    },
+    {
+     "day": 2,
+     "segments": [
+      {
+       "from": 0,
+       "to": 390,
+       "temperature": 17.0
+      },
+      {
+       "from": 390,
+       "to": 1350,
+       "temperature": 21.0
+      },
+      {
+       "from": 1350,
+       "to": 1440,
+       "temperature": 17.0
+      }
+     ]
+    },
+    {
+     "day": 3,
+     "segments": [
+      {
+       "from": 0,
+       "to": 390,
+       "temperature": 17.0
+      },
+      {
+       "from": 390,
+       "to": 1350,
+       "temperature": 21.0
+      },
+      {
+       "from": 1350,
+       "to": 1440,
+       "temperature": 17.0
+      }
+     ]
+    },
+    {
+     "day": 4,
+     "segments": [
+      {
+       "from": 0,
+       "to": 390,
+       "temperature": 17.0
+      },
+      {
+       "from": 390,
+       "to": 1350,
+       "temperature": 21.0
+      },
+      {
+       "from": 1350,
+       "to": 1440,
+       "temperature": 17.0
+      }
+     ]
+    },
+    {
+     "day": 5,
+     "segments": [
+      {
+       "from": 0,
+       "to": 390,
+       "temperature": 17.0
+      },
+      {
+       "from": 390,
+       "to": 1350,
+       "temperature": 21.0
+      },
+      {
+       "from": 1350,
+       "to": 1440,
+       "temperature": 17.0
+      }
+     ]
+    },
+    {
+     "day": 6,
+     "segments": [
+      {
+       "from": 0,
+       "to": 1440,
+       "temperature": 20.0
+      }
+     ]
+    },
+    {
+     "day": 7,
+     "segments": [
+      {
+       "from": 0,
+       "to": 1440,
+       "temperature": 20.0
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scenari": [
+  {
+   "id": "comfort",
+   "nome": "Comfort",
+   "icona": "sole",
+   "temperatura": 21.0,
+   "durata": {
+    "tipo": "sempre"
+   },
+   "con_esco": false,
+   "con_entro": false
+  },
+  {
+   "id": "notte",
+   "nome": "Notte",
+   "icona": "luna",
+   "temperatura": 18.0,
+   "durata": {
+    "tipo": "fino_a",
+    "ora": "07:00"
+   },
+   "con_esco": false,
+   "con_entro": false
+  },
+  {
+   "id": "fuori",
+   "nome": "Fuori casa",
+   "icona": "esco",
+   "temperatura": 16.0,
+   "durata": {
+    "tipo": "sempre"
+   },
+   "con_esco": false,
+   "con_entro": false
+  },
+  {
+   "id": "vacanza",
+   "nome": "Vacanza",
+   "icona": "neve",
+   "temperatura": null,
+   "durata": {
+    "tipo": "ore",
+    "ore": 168
+   },
+   "con_esco": false,
+   "con_entro": false
+  }
+ ],
+ "scenario": null
+}
