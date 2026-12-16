@@ -49,6 +49,9 @@ void main() {
     final bars = await pumpCasa(tester, prefs: MemoryPrefsStore({ThemeChoiceNotifier.key: 'scuro'}));
     expect(bars.painted.last, dark);
 
+    // il tema sta nel menu laterale che apre il profilo in alto
+    await tester.tap(find.byTooltip('Profilo'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Passa al tema chiaro'));
     await tester.pumpAndSettle();
     expect(bars.painted.last, light);

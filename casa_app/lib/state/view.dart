@@ -24,6 +24,19 @@ class FloorFilterNotifier extends Notifier<FloorFilter> {
 
 final floorFilterProvider = NotifierProvider.autoDispose<FloorFilterNotifier, FloorFilter>(FloorFilterNotifier.new);
 
+/// Il menu laterale della Casa (impostazioni e tema), aperto toccando il profilo in alto. Chiuso a ogni
+/// accesso: vive quanto la schermata principale.
+class SideMenuNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+
+  void close() => state = false;
+}
+
+final sideMenuProvider = NotifierProvider.autoDispose<SideMenuNotifier, bool>(SideMenuNotifier.new);
+
 /// Le uscite che la Casa mostra per la scheda scelta (vedi [homeRows]).
 final homeRowsProvider = Provider.autoDispose<List<DeviceChannel>>(
   (ref) => homeRows(ref.watch(roomGroupsProvider), ref.watch(floorFilterProvider)),

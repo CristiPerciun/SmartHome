@@ -19,7 +19,6 @@ import '../models.dart';
 import '../state/auth.dart';
 import '../state/focus.dart';
 import '../state/home.dart';
-import '../state/settings.dart';
 import '../state/tv.dart';
 import '../state/view.dart';
 import '../theme.dart';
@@ -28,6 +27,7 @@ import 'channel_page.dart';
 import 'floor_bar.dart';
 import 'house_3d.dart';
 import 'settings_page.dart';
+import 'side_menu.dart';
 import 'tv_page.dart';
 import 'widgets.dart';
 
@@ -57,16 +57,20 @@ class CasaScreen extends ConsumerWidget {
     final empty = ref.watch(homeProvider.select((s) => s.devices.isEmpty));
     if (loading) return const Center(child: CircularProgressIndicator());
     if (error != null && (error.isAuth || empty)) return ErrorView(error: error);
-    // le schede dei piani nella barra in basso, ferma mentre la pagina sopra scorre
-    return Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => box.maxWidth >= wideLayout ? _WideCasa(width: box.maxWidth) : _PhoneCasa(height: box.maxHeight),
+    // le schede dei piani nella barra in basso, ferma mentre la pagina sopra scorre; il profilo in alto
+    // fa scivolare tutto a sinistra per il menu con le impostazioni e il tema
+    return SideMenu(
+      onSettings: () => openSettings(context),
+      child: Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => box.maxWidth >= wideLayout ? _WideCasa(width: box.maxWidth) : _PhoneCasa(height: box.maxHeight),
+            ),
           ),
-        ),
-        const FloorBar(),
-      ],
+          const FloorBar(),
+        ],
+      ),
     );
   }
 }
@@ -282,26 +286,9 @@ class _TopBar extends ConsumerWidget {
             ],
           ),
         ),
-        const ThemeButton(),
-        const SizedBox(width: 8),
-        CasaIconButton(icon: Icons.settings_outlined, tooltip: 'Impostazioni', outline: true, onPressed: () => openSettings(context)),
+        // le impostazioni e il tema stanno nel menu laterale che apre (side_menu.dart)
+        const ProfileButton(),
       ],
-    );
-  }
-}
-
-/// Passa dal tema chiaro allo scuro e viceversa; la scelta resta in questo browser.
-class ThemeButton extends ConsumerWidget {
-  const ThemeButton({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final dark = Casa.of(context).dark;
-    return CasaIconButton(
-      icon: dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-      tooltip: dark ? 'Passa al tema chiaro' : 'Passa al tema scuro',
-      outline: true,
-      onPressed: () => ref.read(themeChoiceProvider.notifier).choose(dark ? ThemeChoice.light : ThemeChoice.dark),
     );
   }
 }

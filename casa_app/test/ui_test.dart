@@ -10,6 +10,7 @@ import 'package:casa_app/ui/arrival_sheet.dart';
 import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/home_page.dart';
 import 'package:casa_app/ui/house_3d.dart';
+import 'package:casa_app/ui/side_menu.dart';
 import 'package:casa_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,7 +49,15 @@ Future<void> tapText(WidgetTester tester, String text, {bool last = false}) asyn
   await tester.pumpAndSettle();
 }
 
+/// Apre il menu laterale dal profilo in alto, se non è già aperto.
+Future<void> openMenu(WidgetTester tester) async {
+  if (find.byTooltip('Impostazioni').evaluate().isNotEmpty) return;
+  await tester.tap(find.byTooltip('Profilo'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> openSettingsPage(WidgetTester tester) async {
+  await openMenu(tester);
   await tester.tap(find.byTooltip('Impostazioni'));
   await tester.pumpAndSettle();
 }
@@ -529,7 +538,36 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tema: scuro senza una scelta, il pulsante in alto passa al chiaro, Impostazioni sceglie «Automatico»', (tester) async {
+  testWidgets('menu laterale: il profilo fa scivolare la pagina e mostra impostazioni e tema; la casa 3D resta quella', (tester) async {
+    screen(tester, const Size(430, 1400));
+    await tester.pumpWidget(app(FakeServer(), const HomePage()));
+    await tester.pumpAndSettle();
+    final themeButton = find.byWidgetPredicate((w) => w is Tooltip && (w.message ?? '').startsWith('Passa al tema'));
+    expect(find.byTooltip('Impostazioni'), findsNothing); // chiuso: solo il profilo
+    expect(themeButton, findsNothing);
+    final house = tester.element(find.byType(House3D));
+    final barLeft = tester.getTopLeft(find.byType(FloorBar)).dx;
+
+    await tester.tap(find.byTooltip('Profilo'));
+    await tester.pumpAndSettle();
+    // tutta la pagina, barra compresa, è scivolata a sinistra quanto è larga la colonna
+    expect(tester.getTopLeft(find.byType(FloorBar)).dx, barLeft - SideMenu.width);
+    expect(find.byTooltip('Impostazioni'), findsOneWidget);
+    expect(themeButton, findsOneWidget);
+    expect(tester.getTopLeft(find.byTooltip('Impostazioni')).dx, greaterThanOrEqualTo(430 - SideMenu.width));
+    // la casa 3D non si è ricostruita: ripartirebbe da una tela vuota
+    expect(tester.element(find.byType(House3D)), same(house));
+
+    // un tocco sulla pagina lo richiude
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Impostazioni'), findsNothing);
+    expect(tester.getTopLeft(find.byType(FloorBar)).dx, barLeft);
+    expect(tester.element(find.byType(House3D)), same(house));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('tema: scuro senza una scelta, il menu del profilo passa al chiaro, Impostazioni sceglie «Automatico»', (tester) async {
     screen(tester, const Size(430, 2000));
     final prefs = MemoryPrefsStore();
     await tester.pumpWidget(ProviderScope(overrides: fakes(FakeServer(), prefs: prefs), child: const CasaApp()));
@@ -538,6 +576,7 @@ void main() {
     bool dark() => Casa.of(tester.element(find.byType(HomePage, skipOffstage: false))).dark;
     expect(dark(), isTrue);
 
+    await openMenu(tester);
     await tester.tap(find.byTooltip('Passa al tema chiaro'));
     await tester.pumpAndSettle();
     expect(dark(), isFalse);
