@@ -294,11 +294,12 @@ void main() {
     expect(find.textContaining('· riscaldamento ripreso'), findsOneWidget);
     expect(find.text('In attesa · entro 3 min'), findsOneWidget);
 
-    // una seconda volta non c'è niente da riprendere
-    server.calls.clear();
+    // una seconda volta non c'è niente da riprendere (lo dice il server: la pausa può venire da un altro telefono)
+    await tester.pump(const Duration(seconds: 5)); // il messaggio di prima se ne va
     await tester.tap(action('Entro in casa'));
     await tester.pumpAndSettle();
-    expect(server.calls, isNot(contains('POST termostato/rientro')));
+    expect(server.calls.where((c) => c == 'POST termostato/rientro').length, 2);
+    expect(find.textContaining('riscaldamento'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -97,9 +97,10 @@ class HeatingNotifier extends Notifier<HeatingState> {
   }
 
   /// «Entro in casa»: finisce la pausa di «Esco di casa», se c'è. L'errore, o null; [ended] dice se c'era
-  /// una pausa da finire.
+  /// una pausa da finire. Lo chiede sempre al server: «Esco di casa» può averla messa da un altro
+  /// telefono, e questo può non averla ancora riletta.
   Future<({String? error, bool ended})> back() async {
-    if (state.away == null) return (error: null, ended: false);
+    if (!state.configured) return (error: null, ended: false);
     var ended = false;
     final error = await _run((api) async {
       final (h, name) = await api.heatingBack();
