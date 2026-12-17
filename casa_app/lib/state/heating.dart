@@ -72,33 +72,42 @@ class HeatingNotifier extends Notifier<HeatingState> {
   Future<void> refreshNow() => _run((api) => api.heatingRefresh());
 
   /// Un comando al termostato: il messaggio d'errore, o null se il cloud l'ha preso. La temperatura e
-  /// il modo cambiano subito sullo schermo; il termostato li prende al suo prossimo collegamento.
+  /// il modo cambiano subito sullo schermo; il termostato li prende al suo prossimo collegamento. Una
+  /// scelta a mano chiude la pausa di «Esco di casa».
   Future<String?> command(Map<String, dynamic> body) {
     final t = state.main;
     if (t != null) {
       final temperature = (body['temperatura'] as num?)?.toDouble();
       final mode = switch (body['modo']) { 'auto' => 'auto', 'spento' => 'off', _ => temperature != null ? 'manual' : null };
-      state = state.copyWith(thermostats: [t.copyWith(setpoint: temperature, mode: mode, pending: true), ...state.thermostats.skip(1)]);
+      state = state.copyWith(thermostats: [t.copyWith(setpoint: temperature, mode: mode, pending: true), ...state.thermostats.skip(1)], home: true);
     }
     return _run((api) => api.heatingCommand(body), restoreOnError: true);
   }
 
-  Future<String?> useScenario(String id) => _run((api) => api.scenarioUse(id));
-
-  /// Salva uno scenario, nuovo ([id] null) o cambiato; con [activate] lo usa subito dopo.
-  Future<String?> saveScenario(HeatingScenario s, {String? id, bool activate = false}) async {
-    var target = id;
-    final error = await _run((api) async {
-      if (id != null) return api.scenarioUpdate(id, s);
-      final (h, created) = await api.scenarioAdd(s);
-      target = created;
-      return h;
-    });
-    if (error != null || !activate || target == null) return error;
-    return useScenario(target!);
-  }
+  /// Salva uno scenario, nuovo ([id] null) o cambiato: uno a orario riscrive la settimana del termostato.
+  Future<String?> saveScenario(HeatingScenario s, {String? id}) =>
+      _run((api) async => id != null ? api.scenarioUpdate(id, s) : (await api.scenarioAdd(s)).$1);
 
   Future<String?> removeScenario(String id) => _run((api) => api.scenarioRemove(id));
+
+  /// La temperatura di base: si vede subito, il server riscrive la settimana.
+  Future<String?> setBase(double temperature) {
+    state = state.copyWith(base: temperature);
+    return _run((api) => api.heatingBase(temperature), restoreOnError: true);
+  }
+
+  /// «Entro in casa»: finisce la pausa di «Esco di casa», se c'è. L'errore, o null; [ended] dice se c'era
+  /// una pausa da finire.
+  Future<({String? error, bool ended})> back() async {
+    if (state.away == null) return (error: null, ended: false);
+    var ended = false;
+    final error = await _run((api) async {
+      final (h, name) = await api.heatingBack();
+      ended = name != null;
+      return h;
+    });
+    return (error: error, ended: ended);
+  }
 
   Future<String?> _run(Future<HeatingState> Function(CasaApi api) call, {bool restoreOnError = false}) async {
     final before = state;

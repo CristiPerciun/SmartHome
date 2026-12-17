@@ -1,9 +1,11 @@
-// Uno scenario del riscaldamento, nuovo o da cambiare: la tavola «Crea · un foglio con il riepilogo»
-// delle bozze «Scenari più chiari». In alto una frase dice cosa farà («Quando lo attivi, il termostato
-// scalda fino a 21,5° per 2 ore, poi torna in automatico»); in fondo «Salva e attiva adesso» o «Salva,
-// lo attivo dopo». Gli scenari stanno su casa-server: uguali per tutti i telefoni di casa.
-// Qui anche l'elenco «Modifica o togli gli scenari» della versione B della pagina.
+// Uno scenario del riscaldamento, nuovo o da cambiare: la tavola O6 delle bozze «Scenari con giorni e
+// orari» (proposta B), con l'avviso delle sovrapposizioni della O3. In alto si sceglie quando parte:
+// «Nei giorni e orari» (la settimana, dove lo scenario nuovo si colora mentre si scelgono giorni e
+// ore accanto agli altri) o «Con «Esco di casa»». Poi la temperatura (o spento), nome e icona, e una
+// frase che dice cosa farà. Gli scenari stanno su casa-server, uguali per tutti i telefoni di casa:
+// quelli a orario sono il programma della settimana del termostato.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,61 +14,63 @@ import '../models.dart';
 import '../state/heating.dart';
 import '../theme.dart';
 import 'heating.dart';
-import 'heating_page.dart';
+import 'week_chart.dart';
 import 'widgets.dart';
 
-Future<void> openScenario(BuildContext context, {HeatingScenario? scenario}) =>
-    Navigator.of(context).push(riseRoute<void>((_) => ScenarioPage(scenario: scenario)));
+Future<void> openScenario(BuildContext context, {HeatingScenario? scenario, bool leave = false}) =>
+    Navigator.of(context).push(riseRoute<void>((_) => ScenarioPage(scenario: scenario, leave: leave)));
 
-Future<void> openScenarioList(BuildContext context) => Navigator.of(context).push(riseRoute<void>((_) => const ScenarioListPage()));
-
-/// Le durate da scegliere: il testo del pulsante e come la dice il riepilogo.
-const _durations = [
-  ('Finché non cambio', ScenarioDuration('sempre')),
-  ('Per 2 ore', ScenarioDuration('ore', hours: 2)),
-  ('Fino alle 7:00', ScenarioDuration('fino_a', at: '07:00')),
-  ('Per 7 giorni', ScenarioDuration('ore', hours: 168)),
-];
-
-/// Quanto dura, come lo dice il riepilogo: «per 2 ore, poi torna in automatico».
-String _durationSentence(ScenarioDuration d) => switch (d.kind) {
-      'sempre' => 'finché non scegli altro',
-      'fino_a' => 'fino alle ${d.at}, poi torna in automatico',
-      _ => '${durationText(d) == '1 ora' ? 'per 1 ora' : 'per ${durationText(d)}'}, poi torna in automatico',
-    };
-
-/// Cosa farà lo scenario, in una frase.
-String scenarioSummary({required double? temperature, required ScenarioDuration duration, bool withLeave = false, bool withArrive = false}) {
-  final what = temperature == null ? "spegne il riscaldamento (resta solo l'antigelo)" : 'scalda fino a ${deg(temperature)}';
-  var text = 'Quando lo attivi, il termostato $what ${_durationSentence(duration)}.';
-  if (withLeave && withArrive) {
-    text += ' Si attiva da solo anche con «Esco di casa» ed «Entro in casa».';
-  } else if (withLeave) {
-    text += ' Si attiva da solo anche con «Esco di casa».';
-  } else if (withArrive) {
-    text += ' Si attiva da solo anche con «Entro in casa».';
-  }
-  return text;
+/// Cosa farà lo scenario, in una frase: «Dal lunedì al venerdì, dalle 12:30 alle 14:00, il termostato
+/// scalda a 20,0°. Fuori dagli scenari vale la temperatura di base, 17,0°.».
+String scenarioSummary({
+  required bool leave,
+  required Iterable<int> days,
+  required int from,
+  required int to,
+  required double? temperature,
+  required double base,
+}) {
+  final does = temperature == null ? "resta spento (solo l'antigelo)" : 'scalda a ${deg(temperature)}';
+  if (leave) return 'Quando tocchi «Esco di casa», la settimana va in pausa e il termostato $does, finché non tocchi «Entro in casa».';
+  if (days.isEmpty) return 'Scegli almeno un giorno.';
+  return '${daysSentence(days)}, dalle ${hhmm(from)} alle ${hhmm(to)}, il termostato $does. Fuori dagli scenari vale la temperatura di base, ${deg(base)}.';
 }
 
+/// Il primo scenario a orario (che non sia [id]) che ha ore in comune con quelle scelte.
+HeatingScenario? overlapping(HeatingState h, {String? id, required Iterable<int> days, required int from, required int to}) =>
+    h.timed.where((s) => s.id != id && s.days.any(days.contains) && from < s.to && to > s.from).firstOrNull;
+
 class ScenarioPage extends ConsumerStatefulWidget {
-  const ScenarioPage({super.key, this.scenario});
+  const ScenarioPage({super.key, this.scenario, this.leave = false});
 
   /// Lo scenario da cambiare; null: uno nuovo.
   final HeatingScenario? scenario;
+
+  /// Uno nuovo per «Esco di casa».
+  final bool leave;
 
   @override
   ConsumerState<ScenarioPage> createState() => _ScenarioPageState();
 }
 
 class _ScenarioPageState extends ConsumerState<ScenarioPage> {
-  late final _name = TextEditingController(text: widget.scenario?.name ?? '');
-  late String _icon = widget.scenario?.icon ?? 'sole';
-  late double _temp = widget.scenario?.temperature ?? 20.0;
+  /// Lo scenario da cambiare; null: uno nuovo.
+  HeatingScenario? get _old => widget.scenario;
+
+  /// Lo scenario da cambiare, se è a orario: i suoi giorni e le sue ore.
+  HeatingScenario? get _oldTimed => widget.scenario?.leave == false ? widget.scenario : null;
+
+  late final _name = TextEditingController(text: _old?.name ?? '');
+  late bool _leave = _old?.leave ?? widget.leave;
+  late final Set<int> _days = _oldTimed?.days.toSet() ?? {1, 2, 3, 4, 5};
+  late int _from = _oldTimed?.from ?? 7 * 60;
+  late int _to = _oldTimed?.to ?? 9 * 60;
+  late double _temp = _old?.temperature ?? (_leave ? 16.0 : 20.0);
   late bool _off = widget.scenario != null && widget.scenario!.temperature == null;
-  late ScenarioDuration _duration = widget.scenario?.duration ?? const ScenarioDuration('sempre');
-  late bool _withLeave = widget.scenario?.withLeave ?? false;
-  late bool _withArrive = widget.scenario?.withArrive ?? false;
+  late String _icon = _old?.icon ?? (_leave ? 'esco' : 'sole');
+
+  /// Temperatura e icona toccate: cambiando «Quando parte» non si rimettono quelle di partenza.
+  bool _touchedTemp = false, _touchedIcon = false;
   bool _busy = false;
   bool _confirmRemove = false;
   Timer? _confirmTimer;
@@ -84,23 +88,40 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
     super.dispose();
   }
 
-  Future<void> _save({required bool activate}) async {
+  void _kind(bool leave) => setState(() {
+        _leave = leave;
+        if (_old != null) return;
+        if (!_touchedTemp) _temp = leave ? 16.0 : 20.0;
+        if (!_touchedIcon) _icon = leave ? 'esco' : 'sole';
+      });
+
+  void _bumpTemp(double delta) => setState(() {
+        _touchedTemp = true;
+        _temp = (((_temp + delta) * 2).round() / 2).clamp(5.0, 30.0);
+      });
+
+  Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
       showToast(context, 'Dai un nome allo scenario', error: true);
       return;
     }
+    if (!_leave && _days.isEmpty) {
+      showToast(context, 'Scegli almeno un giorno', error: true);
+      return;
+    }
     setState(() => _busy = true);
     final s = HeatingScenario(
-      id: widget.scenario?.id ?? '',
+      id: _old?.id ?? '',
       name: name,
       icon: _icon,
       temperature: _off ? null : _temp,
-      duration: _duration,
-      withLeave: _withLeave,
-      withArrive: _withArrive,
+      leave: _leave,
+      days: _leave ? const [] : (_days.toList()..sort()),
+      from: _from,
+      to: _to,
     );
-    final error = await ref.read(heatingProvider.notifier).saveScenario(s, id: widget.scenario?.id, activate: activate);
+    final error = await ref.read(heatingProvider.notifier).saveScenario(s, id: _old?.id);
     if (!mounted) return;
     setState(() => _busy = false);
     if (error != null) {
@@ -109,12 +130,12 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
     }
     Navigator.of(context).maybePop();
     final t = ref.read(heatingProvider).main;
-    showToast(context, activate ? '«$name» salvato e attivato: il termostato lo riceve entro ${t?.updateMinutes ?? 15} min' : '«$name» salvato: lo attivi quando vuoi');
+    showToast(context, _leave ? '«$name» vale quando tocchi «Esco di casa»' : '«$name» è nella settimana: il termostato la riceve entro ${t?.updateMinutes ?? 15} min');
   }
 
   /// Il primo tocco chiede conferma, il secondo (entro 4 secondi) toglie lo scenario.
   Future<void> _remove() async {
-    final s = widget.scenario!;
+    final s = _old!;
     if (!_confirmRemove) {
       setState(() => _confirmRemove = true);
       _confirmTimer?.cancel();
@@ -138,153 +159,284 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
   @override
   Widget build(BuildContext context) {
     final c = Casa.of(context);
-    final editing = widget.scenario != null;
+    final h = ref.watch(heatingProvider);
     Widget label(String text) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(text, style: c.text(TextScale.sm, weight: FontWeight.w500, color: c.textStrong)),
         );
-    final durations = [
-      ..._durations,
-      if (!_durations.any((d) => d.$2 == _duration)) (durationText(_duration), _duration),
+    final clash = _leave ? null : overlapping(h, id: _old?.id, days: _days, from: _from, to: _to);
+    final otherLeave = h.leaveScenario;
+    final icons = [...scenarioPicks, if (!scenarioPicks.contains(_icon)) _icon];
+    final others = c.dark ? Neutral.n600 : Neutral.n300;
+
+    final children = <Widget>[
+      Row(
+        children: [
+          CasaIconButton(icon: Icons.close_rounded, tooltip: 'Chiudi senza salvare', onPressed: () => Navigator.of(context).maybePop()),
+          const SizedBox(width: 8),
+          Expanded(child: Text(_old != null ? 'Modifica scenario' : 'Nuovo scenario', style: c.display(TextScale.xl))),
+        ],
+      ),
+      const SizedBox(height: 18),
+      label('Quando parte'),
+      PillTabs(labels: const ['Nei giorni e orari', 'Con «Esco di casa»'], selected: _leave ? 1 : 0, onSelect: (i) => _kind(i == 1)),
+      const SizedBox(height: 18),
+      if (!_leave) ...[
+        WeekChart(
+          bands: [
+            for (final s in h.timed)
+              if (s.id != _old?.id) WeekBand(s.days, s.from, s.to, others),
+            WeekBand(_days.toList(), _from, _to, heatWarm),
+          ],
+          strongDays: _days,
+          barHeight: 14,
+          gap: 6,
+          label: 'La settimana con questo scenario',
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _Legend(color: heatWarm, text: 'Questo scenario'),
+            const SizedBox(width: 14),
+            _Legend(color: others, text: 'Gli altri'),
+          ],
+        ),
+        const SizedBox(height: 18),
+        label('Giorni'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (var d = 1; d <= 7; d++)
+              _DayChip(
+                letter: const ['L', 'M', 'M', 'G', 'V', 'S', 'D'][d - 1],
+                name: const ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'][d - 1],
+                selected: _days.contains(d),
+                onTap: () => setState(() => _days.contains(d) ? _days.remove(d) : _days.add(d)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (text, days) in const [('Lun–Ven', [1, 2, 3, 4, 5]), ('Sab e Dom', [6, 7]), ('Tutti i giorni', [1, 2, 3, 4, 5, 6, 7])])
+              _Preset(
+                label: text,
+                onTap: () => setState(() => _days
+                  ..clear()
+                  ..addAll(days)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        label('Orario'),
+        Row(
+          children: [
+            Expanded(
+              child: _TimeStepper(
+                label: 'Dalle',
+                value: _from,
+                what: 'Inizio',
+                onDown: _from > 0 ? () => setState(() => _from = math.max(0, _from - 30)) : null,
+                onUp: _from + 30 < _to ? () => setState(() => _from += 30) : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _TimeStepper(
+                label: 'Alle',
+                value: _to,
+                what: 'Fine',
+                onDown: _to - 30 > _from ? () => setState(() => _to -= 30) : null,
+                onUp: _to < 1440 ? () => setState(() => _to = math.min(1440, _to + 30)) : null,
+              ),
+            ),
+          ],
+        ),
+      ] else
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: Icon(Icons.logout_rounded, size: 22, color: c.textStrong)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Parte quando tocchi «Esco di casa» nella scheda Casa: la settimana va in pausa e il termostato tiene questa temperatura.',
+                      style: c.text(TextScale.base, leading: 1.45, color: c.textStrong),
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Finisce quando tocchi «Entro in casa»: la settimana riparte.', style: c.text(TextScale.base, leading: 1.45, color: c.textStrong)),
+                    if (otherLeave != null && otherLeave.id != _old?.id) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        "C'è un solo scenario per «Esco di casa»: questo prende il posto di «${otherLeave.name}».",
+                        style: c.text(TextScale.xs, leading: 1.45, color: c.caption),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 22),
+      label('Temperatura'),
+      Opacity(
+        opacity: _off ? 0.45 : 1,
+        child: Row(
+          children: [
+            CasaIconButton(icon: Icons.remove_rounded, tooltip: 'Abbassa la temperatura dello scenario', outline: true, size: 48, iconSize: 22, onPressed: _off ? null : () => _bumpTemp(-0.5)),
+            Expanded(child: Text(_off ? 'Antigelo' : deg(_temp), textAlign: TextAlign.center, style: c.mono(TextScale.x2l, color: c.textStrong))),
+            CasaIconButton(icon: Icons.add_rounded, tooltip: "Alza la temperatura dello scenario", outline: true, size: 48, iconSize: 22, onPressed: _off ? null : () => _bumpTemp(0.5)),
+          ],
+        ),
+      ),
+      const SizedBox(height: 4),
+      _CheckRow(
+        label: _leave ? "Spento (solo l'antigelo)" : "Spento in queste ore (solo l'antigelo)",
+        trailing: CasaSwitch(value: _off, label: 'Spento, resta solo l\'antigelo', onChanged: (v) => setState(() => _off = v)),
+        onTap: () => setState(() => _off = !_off),
+      ),
+      const SizedBox(height: 18),
+      label('Nome'),
+      TextField(
+        controller: _name,
+        maxLength: 30,
+        textCapitalization: TextCapitalization.sentences,
+        style: c.text(TextScale.md, color: c.textBody),
+        decoration: InputDecoration(hintText: _leave ? 'Es. Fuori casa' : 'Es. Pranzo', counterText: ''),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final key in icons)
+            _Choice(
+              selected: key == _icon,
+              label: 'Icona $key',
+              onTap: () => setState(() {
+                _touchedIcon = true;
+                _icon = key;
+              }),
+              child: Icon(scenarioIcon(key), size: 20),
+            ),
+        ],
+      ),
+      const SizedBox(height: 20),
+      // cosa farà, in una frase che cambia mentre lo si sceglie
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+        child: Text(
+          scenarioSummary(leave: _leave, days: _days, from: _from, to: _to, temperature: _off ? null : _temp, base: h.base),
+          style: c.text(TextScale.base, leading: 1.45, color: c.textStrong),
+        ),
+      ),
+      if (clash != null) ...[
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(color: c.warn.soft, borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.warning_amber_rounded, size: 18, color: c.warn.strong),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Si sovrappone a «${clash.name}» (${hhmm(clash.from)}–${hhmm(clash.to)}): nelle ore in comune vale questo scenario.',
+                  style: c.text(TextScale.sm, leading: 1.45, color: c.warn.strong),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 24),
+      if (_old != null) ...[
+        CasaButton(label: 'Salva modifiche', kind: ButtonKind.primary, size: ButtonSize.lg, busy: _busy, expand: true, onPressed: _busy ? null : _save),
+        const SizedBox(height: 8),
+        CasaButton(
+          label: _confirmRemove ? 'Tocca di nuovo per togliere' : 'Togli lo scenario',
+          icon: Icons.delete_outline_rounded,
+          kind: ButtonKind.ghost,
+          expand: true,
+          onPressed: _busy ? null : _remove,
+        ),
+      ] else
+        CasaButton(label: 'Salva scenario', kind: ButtonKind.primary, size: ButtonSize.lg, busy: _busy, expand: true, onPressed: _busy ? null : _save),
     ];
-    final title = _name.text.trim().isEmpty ? 'Il tuo scenario' : _name.text.trim();
+
     return Scaffold(
       backgroundColor: c.bgApp,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 20, 32),
-              children: [
-                Row(
-                  children: [
-                    CasaIconButton(icon: Icons.close_rounded, tooltip: 'Chiudi senza salvare', onPressed: () => Navigator.of(context).maybePop()),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(editing ? 'Modifica scenario' : 'Nuovo scenario', style: c.display(TextScale.xl))),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                // il riepilogo: cosa farà lo scenario, aggiornato mentre lo si sceglie
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-                  decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(padding: const EdgeInsets.only(top: 1), child: Icon(scenarioIcon(_icon), size: 22, color: heatWarm)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: c.text(TextScale.md, weight: FontWeight.w600, leading: 1.35, color: c.textStrong)),
-                            const SizedBox(height: 2),
-                            Text(
-                              scenarioSummary(temperature: _off ? null : _temp, duration: _duration, withLeave: _withLeave, withArrive: _withArrive),
-                              style: c.text(TextScale.base, leading: 1.45, color: c.textBody),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-                label('Nome'),
-                TextField(
-                  controller: _name,
-                  maxLength: 30,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: c.text(TextScale.md, color: c.textBody),
-                  decoration: const InputDecoration(hintText: 'Es. Cena con amici', counterText: ''),
-                ),
-                const SizedBox(height: 22),
-                label('Icona'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final e in scenarioIcons.entries)
-                      _Choice(selected: e.key == _icon, label: 'Icona ${e.key}', onTap: () => setState(() => _icon = e.key), size: 48, child: Icon(e.value, size: 22)),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                label('Temperatura'),
-                Opacity(
-                  opacity: _off ? 0.45 : 1,
-                  child: Row(
-                    children: [
-                      CasaIconButton(
-                        icon: Icons.remove_rounded,
-                        tooltip: 'Abbassa la temperatura dello scenario',
-                        outline: true,
-                        size: 48,
-                        onPressed: _off ? null : () => setState(() => _temp = (_temp - 0.5).clamp(5.0, 30.0)),
-                      ),
-                      Expanded(child: Text(_off ? 'Antigelo' : deg(_temp), textAlign: TextAlign.center, style: c.mono(TextScale.x2l, color: c.textStrong))),
-                      CasaIconButton(
-                        icon: Icons.add_rounded,
-                        tooltip: 'Alza la temperatura dello scenario',
-                        outline: true,
-                        size: 48,
-                        onPressed: _off ? null : () => setState(() => _temp = (_temp + 0.5).clamp(5.0, 30.0)),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                _CheckRow(
-                  label: "Spegni il riscaldamento (resta l'antigelo)",
-                  trailing: CasaSwitch(value: _off, label: "Spegni il riscaldamento (resta l'antigelo)", onChanged: (v) => setState(() => _off = v)),
-                  onTap: () => setState(() => _off = !_off),
-                ),
-                const SizedBox(height: 18),
-                label('Quanto dura'),
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final w = (box.maxWidth - 8) / 2;
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final (text, d) in durations)
-                          _Choice(
-                            selected: d == _duration,
-                            label: text,
-                            onTap: () => setState(() => _duration = d),
-                            width: w,
-                            child: Text(
-                              text,
-                              textAlign: TextAlign.center,
-                              style: c.text(TextScale.base, weight: FontWeight.w500, color: d == _duration ? c.onPrimary : c.textStrong),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 22),
-                label('Usalo anche con le azioni della scheda Casa'),
-                _CheckRow(label: 'Quando tocco «Esco di casa»', leading: CasaCheck(value: _withLeave), selected: _withLeave, onTap: () => setState(() => _withLeave = !_withLeave)),
-                _CheckRow(label: 'Quando tocco «Entro in casa»', leading: CasaCheck(value: _withArrive), selected: _withArrive, onTap: () => setState(() => _withArrive = !_withArrive)),
-                const SizedBox(height: 24),
-                if (editing) ...[
-                  CasaButton(label: 'Salva modifiche', kind: ButtonKind.primary, size: ButtonSize.lg, busy: _busy, expand: true, onPressed: _busy ? null : () => _save(activate: false)),
-                  const SizedBox(height: 8),
-                  CasaButton(
-                    label: _confirmRemove ? 'Tocca di nuovo per togliere' : 'Togli lo scenario',
-                    icon: Icons.delete_outline_rounded,
-                    kind: ButtonKind.ghost,
-                    expand: true,
-                    onPressed: _busy ? null : _remove,
-                  ),
-                ] else ...[
-                  CasaButton(label: 'Salva e attiva adesso', kind: ButtonKind.primary, size: ButtonSize.lg, busy: _busy, expand: true, onPressed: _busy ? null : () => _save(activate: true)),
-                  const SizedBox(height: 8),
-                  CasaButton(label: 'Salva, lo attivo dopo', size: ButtonSize.lg, expand: true, onPressed: _busy ? null : () => _save(activate: false)),
-                ],
-              ],
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 20, 32), children: children),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un quadratino colorato e cosa vuol dire, sotto la settimana.
+class _Legend extends StatelessWidget {
+  const _Legend({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(width: 6),
+        Text(text, style: c.text(TextScale.xs, color: c.caption)),
+      ],
+    );
+  }
+}
+
+/// Un giorno da toccare: pieno quando è scelto.
+class _DayChip extends StatelessWidget {
+  const _DayChip({required this.letter, required this.name, required this.selected, required this.onTap});
+
+  final String letter, name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: name,
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? c.primary : c.surfaceKpi,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 36,
+            child: Center(
+              child: Text(letter, style: c.text(TextScale.base, weight: FontWeight.w600, color: selected ? c.onPrimary : c.textMuted)),
             ),
           ),
         ),
@@ -293,15 +445,72 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
   }
 }
 
-/// Una scelta da toccare (icona, durata): piena quando è quella scelta.
+/// Una scelta veloce dei giorni: «Lun–Ven», «Sab e Dom», «Tutti i giorni».
+class _Preset extends StatelessWidget {
+  const _Preset({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Material(
+      color: Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: c.borderStrong)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(label, style: c.text(TextScale.sm, color: c.textBody)),
+        ),
+      ),
+    );
+  }
+}
+
+/// «Dalle» o «Alle»: l'ora, con − e + di mezz'ora.
+class _TimeStepper extends StatelessWidget {
+  const _TimeStepper({required this.label, required this.value, required this.what, this.onDown, this.onUp});
+
+  final String label, what;
+  final int value;
+  final VoidCallback? onDown, onUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: c.text(TextScale.xs, color: c.caption)),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              CasaIconButton(icon: Icons.remove_rounded, tooltip: '$what 30 minuti prima', size: 40, onPressed: onDown),
+              Text(hhmm(value), style: c.mono(TextScale.lg, color: c.textStrong)),
+              CasaIconButton(icon: Icons.add_rounded, tooltip: '$what 30 minuti dopo', size: 40, onPressed: onUp),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Un'icona da scegliere: piena quando è quella scelta.
 class _Choice extends StatelessWidget {
-  const _Choice({required this.selected, required this.label, required this.onTap, required this.child, this.size, this.width});
+  const _Choice({required this.selected, required this.label, required this.onTap, required this.child});
 
   final bool selected;
   final String label;
   final VoidCallback onTap;
   final Widget child;
-  final double? size, width;
 
   @override
   Widget build(BuildContext context) {
@@ -319,14 +528,7 @@ class _Choice extends StatelessWidget {
           onTap: onTap,
           child: IconTheme.merge(
             data: IconThemeData(color: selected ? c.onPrimary : c.textStrong),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: selected ? c.onPrimary : c.textStrong),
-              child: SizedBox(
-                width: width ?? size,
-                height: size ?? 44,
-                child: Center(child: Padding(padding: EdgeInsets.symmetric(horizontal: size == null ? 8 : 0), child: child)),
-              ),
-            ),
+            child: SizedBox.square(dimension: 44, child: Center(child: child)),
           ),
         ),
       ),
@@ -334,77 +536,27 @@ class _Choice extends StatelessWidget {
   }
 }
 
-/// Una riga da toccare: la casella a sinistra o il comando a destra, e il testo.
+/// Una riga da toccare con il comando a destra.
 class _CheckRow extends StatelessWidget {
-  const _CheckRow({required this.label, required this.onTap, this.leading, this.trailing, this.selected});
+  const _CheckRow({required this.label, required this.onTap, required this.trailing});
 
   final String label;
   final VoidCallback onTap;
-  final Widget? leading, trailing;
-  final bool? selected;
+  final Widget trailing;
 
   @override
   Widget build(BuildContext context) {
     final c = Casa.of(context);
-    return Semantics(
-      button: true,
-      checked: selected,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(
-            children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 12)],
-              Expanded(child: Text(label, style: c.text(TextScale.base, color: c.textBody))),
-              ?trailing,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// «Modifica o togli gli scenari» (versione B della pagina): gli scenari in righe con la matita, e
-/// «Crea uno scenario».
-class ScenarioListPage extends ConsumerWidget {
-  const ScenarioListPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = Casa.of(context);
-    final h = ref.watch(heatingProvider);
-    return Scaffold(
-      backgroundColor: c.bgApp,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 20, 32),
-              children: [
-                Row(
-                  children: [
-                    CasaIconButton(icon: Icons.arrow_back_rounded, tooltip: 'Torna al riscaldamento', onPressed: () => Navigator.of(context).maybePop()),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('Scenari', style: c.display(TextScale.xl))),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('Tocca la matita per cambiare o togliere uno scenario.', style: c.text(TextScale.sm, color: c.caption)),
-                const SizedBox(height: 16),
-                for (final s in h.scenarios) ...[
-                  ScenarioRow(scenario: s, active: s.id == h.activeScenarioId, showActions: false),
-                  const SizedBox(height: 8),
-                ],
-                CreateScenarioButton(onPressed: () => openScenario(context)),
-              ],
-            ),
-          ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: c.text(TextScale.base, color: c.textBody))),
+            trailing,
+          ],
         ),
       ),
     );

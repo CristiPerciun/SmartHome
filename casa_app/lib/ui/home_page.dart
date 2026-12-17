@@ -7,6 +7,7 @@
 // TV, stanno nelle schede dei piani, che sono icone nella barra in basso (floor_bar.dart). Su uno
 // schermo largo (tablet a muro, PC) la casa a piani tagliati sta a sinistra e il resto in un pannello a
 // destra.
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -616,6 +617,8 @@ class _LeaveTile extends ConsumerWidget {
       busy: busy,
       onTap: () async {
         final notice = await ref.read(homeProvider.notifier).allOff();
+        // il server mette in pausa anche la settimana del riscaldamento, se c'è lo scenario per uscire
+        unawaited(ref.read(heatingProvider.notifier).refresh());
         if (context.mounted) showToast(context, notice.message, error: notice.error);
       },
     );
@@ -639,11 +642,13 @@ class _ArriveTile extends ConsumerWidget {
       final notice = await ref.read(homeProvider.notifier).turnOn(chosen);
       var message = notice.message;
       var error = notice.error;
-      final scenario = ref.read(heatingProvider).scenarios.where((s) => s.withArrive).firstOrNull;
-      if (scenario != null) {
-        final failed = await ref.read(heatingProvider.notifier).useScenario(scenario.id);
-        message += failed == null ? ' · riscaldamento «${scenario.name}»' : ' · riscaldamento: $failed';
-        error = error || failed != null;
+      // la settimana del riscaldamento riparte, se «Esco di casa» l'aveva messa in pausa
+      final heating = await ref.read(heatingProvider.notifier).back();
+      if (heating.error != null) {
+        message += ' · riscaldamento: ${heating.error}';
+        error = true;
+      } else if (heating.ended) {
+        message += ' · riscaldamento ripreso';
       }
       if (context.mounted) showToast(context, message, error: error);
     }

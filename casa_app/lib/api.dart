@@ -136,13 +136,14 @@ class CasaApi {
   }
 
   /// body: {'temperatura': 21.5} (finché non si cambia), con 'ore': 2 o 'fino_a': '07:00' a tempo;
-  /// {'modo': 'auto'} il programma, {'modo': 'spento'} solo l'antigelo.
+  /// {'modo': 'auto'} la settimana, {'modo': 'spento'} solo l'antigelo.
   Future<HeatingState> heatingCommand(Map<String, dynamic> body) async => HeatingState.fromJson(await _send('POST', 'termostato', body));
 
   /// Fa rileggere subito il termostato dal cloud.
   Future<HeatingState> heatingRefresh() async => HeatingState.fromJson(await _send('POST', 'termostato/aggiorna'));
 
-  /// Un nuovo scenario: lo stato, e l'id che il server gli ha dato.
+  /// Un nuovo scenario: lo stato, e l'id che il server gli ha dato. Uno scenario a orario riscrive la
+  /// settimana del termostato: se il cloud di Finder non la prende, non si salva (503).
   Future<(HeatingState, String?)> scenarioAdd(HeatingScenario s) async {
     final data = await _send('POST', 'termostato/scenari', s.toJson());
     return (HeatingState.fromJson(data), data['creato'] as String?);
@@ -154,8 +155,16 @@ class CasaApi {
   Future<HeatingState> scenarioRemove(String id) async =>
       HeatingState.fromJson(await _send('DELETE', 'termostato/scenari/${Uri.encodeComponent(id)}'));
 
-  Future<HeatingState> scenarioUse(String id) async =>
-      HeatingState.fromJson(await _send('POST', 'termostato/scenari/${Uri.encodeComponent(id)}/usa'));
+  /// La temperatura di base: quella delle ore della settimana senza scenari.
+  Future<HeatingState> heatingBase(double temperature) async =>
+      HeatingState.fromJson(await _send('POST', 'termostato/base', {'temperatura': temperature}));
+
+  /// «Entro in casa»: finisce la pausa di «Esco di casa». Lo stato, e lo scenario che è finito (null: non
+  /// si era fuori).
+  Future<(HeatingState, String?)> heatingBack() async {
+    final data = await _send('POST', 'termostato/rientro');
+    return (HeatingState.fromJson(data), data['ripreso'] as String?);
+  }
 
   Future<Map<String, dynamic>> _send(String method, String path, [Map<String, dynamic>? body]) async {
     final token = await _token();

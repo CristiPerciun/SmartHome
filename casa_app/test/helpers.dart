@@ -31,8 +31,12 @@ class FakeServer {
   /// Il riscaldamento come lo direbbe GET termostato; null: un server senza termostato (404).
   Map<String, dynamic>? heating;
 
-  /// Il termostato «Calore» di test/fixtures/termostato.json: scalda verso 21°, con quattro scenari.
+  /// Il termostato «Calore» di test/fixtures/termostato.json: a mano a 21°, con la settimana di tre
+  /// scenari a orario (Mattina, Sera, Weekend), la base a 17° e «Fuori casa» per «Esco di casa».
   static Map<String, dynamic> calore() => fixture('termostato.json') as Map<String, dynamic>;
+
+  /// Se non è null, salvare scenari e temperatura di base risponde con questo errore (503).
+  String? heatingError;
 
   /// La TV come la direbbe GET tv; null: un server senza TV, di prima della TV (404).
   Map<String, dynamic>? tv;
@@ -114,7 +118,8 @@ class FakeServer {
     return jsonResponse({'detail': 'Not Found'}, 404);
   }
 
-  /// Il riscaldamento finto: i comandi cambiano temperatura e modo, gli scenari si aggiungono e si usano.
+  /// Il riscaldamento finto: i comandi cambiano temperatura e modo (e chiudono la pausa di «Esco di
+  /// casa»), gli scenari si aggiungono, si cambiano (e vanno in fondo, come sul server) e si tolgono.
   http.Response _heating(String call, Map<String, dynamic>? body) {
     final h = heating;
     if (h == null) return jsonResponse({'detail': 'Not Found'}, 404);
@@ -122,6 +127,10 @@ class FakeServer {
     final scenari = h['scenari'] as List<dynamic>;
     Map<String, dynamic>? scenario(String id) => scenari.cast<Map<String, dynamic>>().where((s) => s['id'] == id).firstOrNull;
     final id = call.split('/').length > 2 ? call.split('/')[2] : '';
+    final error = heatingError;
+    if (error != null && (call.contains('termostato/scenari') || call == 'POST termostato/base')) {
+      return jsonResponse({'detail': error}, 503);
+    }
     switch (call) {
       case 'GET termostato':
       case 'POST termostato/aggiorna':
@@ -133,23 +142,32 @@ class FakeServer {
         }
         if (body?['modo'] case final String m) t['mode'] = {'auto': 'auto', 'manuale': 'manual', 'spento': 'off'}[m];
         t['pending'] = true;
-        h['scenario'] = null;
+        h['fuori'] = null;
         return jsonResponse(h);
       case 'POST termostato/scenari':
-        scenari.add({'id': 'nuovo', ...?body});
+        final leave = body?['quando'] == 'esco';
+        if (leave) scenari.removeWhere((s) => (s as Map)['quando'] == 'esco');
+        scenari.add({'id': 'nuovo', 'colore': leave ? null : 3, 'giorni': <int>[], 'dalle': null, 'alle': null, ...?body});
         return jsonResponse({...h, 'creato': 'nuovo'});
+      case 'POST termostato/base':
+        h['base'] = body?['temperatura'];
+        return jsonResponse(h);
+      case 'POST termostato/rientro':
+        final ended = (h['fuori'] as Map<String, dynamic>?)?['nome'];
+        if (ended != null) {
+          h['fuori'] = null;
+          t['mode'] = 'auto';
+          t['pending'] = true;
+        }
+        return jsonResponse({...h, 'ripreso': ended});
     }
     final s = scenario(id);
     if (s == null) return jsonResponse({'detail': 'Scenario non trovato'}, 404);
-    if (call.startsWith('POST termostato/scenari/') && call.endsWith('/usa')) {
-      t['mode'] = s['temperatura'] == null ? 'off' : 'manual';
-      t['setpoint'] = s['temperatura'] ?? t['setpoint'];
-      t['pending'] = true;
-      h['scenario'] = {'id': s['id'], 'nome': s['nome']};
-      return jsonResponse(h);
-    }
     if (call.startsWith('PATCH termostato/scenari/')) {
       s.addAll(body ?? const {});
+      scenari
+        ..remove(s)
+        ..add(s);
       return jsonResponse(h);
     }
     if (call.startsWith('DELETE termostato/scenari/')) {
@@ -157,6 +175,21 @@ class FakeServer {
       return jsonResponse(h);
     }
     return jsonResponse({'detail': 'Not Found'}, 404);
+  }
+
+  /// «Esco di casa» sul riscaldamento: la settimana in pausa con lo scenario per uscire, se c'è e se
+  /// il termostato non è spento.
+  Map<String, dynamic>? _leave() {
+    final h = heating;
+    final s = (h?['scenari'] as List<dynamic>?)?.cast<Map<String, dynamic>>().where((s) => s['quando'] == 'esco').firstOrNull;
+    if (h == null || s == null) return null;
+    final t = (h['thermostats'] as List<dynamic>).first as Map<String, dynamic>;
+    if (t['mode'] == 'off') return null;
+    h['fuori'] = {'scenario': s['id'], 'nome': s['nome'], 'dal': 1765702800};
+    t['mode'] = s['temperatura'] == null ? 'off' : 'manual';
+    t['setpoint'] = s['temperatura'] ?? t['setpoint'];
+    t['pending'] = true;
+    return {'scenario': s['nome'], 'error': null};
   }
 
   Future<http.Response> _handle(http.Request r) async {
@@ -177,7 +210,7 @@ class FakeServer {
       case 'GET devices':
         return jsonResponse(fixture('devices.json'));
       case 'POST scenes/all-off':
-        return jsonResponse({'turned_off': 2, 'failed': 0, 'devices': devices});
+        return jsonResponse({'turned_off': 2, 'failed': 0, 'devices': devices, 'riscaldamento': ?_leave()});
       case 'POST discover':
         return jsonResponse({'found': 5, 'devices': devices});
     }

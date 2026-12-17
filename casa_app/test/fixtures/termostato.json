@@ -36,6 +36,16 @@
       },
       {
        "from": 390,
+       "to": 510,
+       "temperature": 21.0
+      },
+      {
+       "from": 510,
+       "to": 1050,
+       "temperature": 17.0
+      },
+      {
+       "from": 1050,
        "to": 1350,
        "temperature": 21.0
       },
@@ -56,6 +66,16 @@
       },
       {
        "from": 390,
+       "to": 510,
+       "temperature": 21.0
+      },
+      {
+       "from": 510,
+       "to": 1050,
+       "temperature": 17.0
+      },
+      {
+       "from": 1050,
        "to": 1350,
        "temperature": 21.0
       },
@@ -76,6 +96,16 @@
       },
       {
        "from": 390,
+       "to": 510,
+       "temperature": 21.0
+      },
+      {
+       "from": 510,
+       "to": 1050,
+       "temperature": 17.0
+      },
+      {
+       "from": 1050,
        "to": 1350,
        "temperature": 21.0
       },
@@ -96,6 +126,16 @@
       },
       {
        "from": 390,
+       "to": 510,
+       "temperature": 21.0
+      },
+      {
+       "from": 510,
+       "to": 1050,
+       "temperature": 17.0
+      },
+      {
+       "from": 1050,
        "to": 1350,
        "temperature": 21.0
       },
@@ -116,6 +156,16 @@
       },
       {
        "from": 390,
+       "to": 510,
+       "temperature": 21.0
+      },
+      {
+       "from": 510,
+       "to": 1050,
+       "temperature": 17.0
+      },
+      {
+       "from": 1050,
        "to": 1350,
        "temperature": 21.0
       },
@@ -131,8 +181,18 @@
      "segments": [
       {
        "from": 0,
-       "to": 1440,
+       "to": 480,
+       "temperature": 17.0
+      },
+      {
+       "from": 480,
+       "to": 1380,
        "temperature": 20.0
+      },
+      {
+       "from": 1380,
+       "to": 1440,
+       "temperature": 17.0
       }
      ]
     },
@@ -141,8 +201,18 @@
      "segments": [
       {
        "from": 0,
-       "to": 1440,
+       "to": 480,
+       "temperature": 17.0
+      },
+      {
+       "from": 480,
+       "to": 1380,
        "temperature": 20.0
+      },
+      {
+       "from": 1380,
+       "to": 1440,
+       "temperature": 17.0
       }
      ]
     }
@@ -151,51 +221,65 @@
  ],
  "scenari": [
   {
-   "id": "comfort",
-   "nome": "Comfort",
-   "icona": "sole",
-   "temperatura": 21.0,
-   "durata": {
-    "tipo": "sempre"
-   },
-   "con_esco": false,
-   "con_entro": false
-  },
-  {
-   "id": "notte",
-   "nome": "Notte",
-   "icona": "luna",
-   "temperatura": 18.0,
-   "durata": {
-    "tipo": "fino_a",
-    "ora": "07:00"
-   },
-   "con_esco": false,
-   "con_entro": false
-  },
-  {
    "id": "fuori",
    "nome": "Fuori casa",
    "icona": "esco",
+   "colore": null,
    "temperatura": 16.0,
-   "durata": {
-    "tipo": "sempre"
-   },
-   "con_esco": false,
-   "con_entro": false
+   "quando": "esco",
+   "giorni": [],
+   "dalle": null,
+   "alle": null
   },
   {
-   "id": "vacanza",
-   "nome": "Vacanza",
-   "icona": "neve",
-   "temperatura": null,
-   "durata": {
-    "tipo": "ore",
-    "ore": 168
-   },
-   "con_esco": false,
-   "con_entro": false
+   "id": "mattina",
+   "nome": "Mattina",
+   "icona": "caffe",
+   "colore": 0,
+   "temperatura": 21.0,
+   "quando": "orari",
+   "giorni": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "dalle": "06:30",
+   "alle": "08:30"
+  },
+  {
+   "id": "sera",
+   "nome": "Sera",
+   "icona": "divano",
+   "colore": 1,
+   "temperatura": 21.0,
+   "quando": "orari",
+   "giorni": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "dalle": "17:30",
+   "alle": "22:30"
+  },
+  {
+   "id": "weekend",
+   "nome": "Weekend",
+   "icona": "sole",
+   "colore": 2,
+   "temperatura": 20.0,
+   "quando": "orari",
+   "giorni": [
+    6,
+    7
+   ],
+   "dalle": "08:00",
+   "alle": "23:00"
   }
  ],
- "scenario": null
+ "base": 17.0,
+ "fuori": null
 }

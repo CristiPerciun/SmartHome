@@ -240,7 +240,8 @@ class TvState {
       );
 }
 
-/// Il riscaldamento: i termostati che casa-server legge dal cloud di Finder, e gli scenari.
+/// Il riscaldamento: i termostati che casa-server legge dal cloud di Finder, gli scenari a orario (la
+/// settimana del termostato, sopra la temperatura di base) e la pausa di «Esco di casa».
 class HeatingState {
   const HeatingState({
     this.configured = false,
@@ -248,8 +249,8 @@ class HeatingState {
     this.error,
     this.thermostats = const [],
     this.scenarios = const [],
-    this.activeScenario,
-    this.activeScenarioId,
+    this.base = 17,
+    this.away,
   });
 
   factory HeatingState.fromJson(Map<String, dynamic> json) => HeatingState(
@@ -262,8 +263,8 @@ class HeatingState {
         scenarios: [
           for (final s in (json['scenari'] as List<dynamic>?) ?? const <dynamic>[]) HeatingScenario.fromJson(s as Map<String, dynamic>),
         ],
-        activeScenario: (json['scenario'] as Map<String, dynamic>?)?['nome'] as String?,
-        activeScenarioId: (json['scenario'] as Map<String, dynamic>?)?['id'] as String?,
+        base: _double(json['base']) ?? 17,
+        away: json['fuori'] is Map<String, dynamic> ? HeatingAway.fromJson(json['fuori'] as Map<String, dynamic>) : null,
       );
 
   final bool configured;
@@ -274,27 +275,92 @@ class HeatingState {
   /// L'ultimo errore del cloud di Finder (le letture riprovano da sole).
   final String? error;
   final List<Thermostat> thermostats;
+
+  /// Gli scenari nell'ordine del server: dove due scenari a orario si sovrappongono vale l'ultimo.
   final List<HeatingScenario> scenarios;
 
-  /// L'ultimo scenario usato, finché il termostato fa ancora quello che ha dato.
-  final String? activeScenario, activeScenarioId;
+  /// °C: la temperatura della settimana nelle ore senza scenari.
+  final double base;
+
+  /// «Esco di casa» ha messo in pausa la settimana; null: si è in casa.
+  final HeatingAway? away;
 
   /// Il termostato di casa: ce n'è uno.
   Thermostat? get main => thermostats.isEmpty ? null : thermostats.first;
 
-  HeatingState copyWith({List<Thermostat>? thermostats, List<HeatingScenario>? scenarios}) => HeatingState(
+  /// Gli scenari a orario, quelli della settimana.
+  List<HeatingScenario> get timed => [for (final s in scenarios) if (!s.leave) s];
+
+  /// Lo scenario di «Esco di casa», se c'è.
+  HeatingScenario? get leaveScenario => scenarios.where((s) => s.leave).firstOrNull;
+
+  /// Lo scenario a orario che vale il giorno [day] (1 lunedì … 7 domenica) al minuto [minute]; null: la
+  /// temperatura di base.
+  HeatingScenario? scheduledAt(int day, int minute) {
+    HeatingScenario? found;
+    for (final s in scenarios) {
+      if (s.covers(day, minute)) found = s;
+    }
+    return found;
+  }
+
+  /// Il prossimo cambio della settimana nel giorno [day], dopo il minuto [minute]: quando, e lo scenario che
+  /// parte (null: si torna alla temperatura di base). Null se quel giorno non cambia più.
+  (int, HeatingScenario?)? nextChange(int day, int minute) {
+    final now = scheduledAt(day, minute);
+    final edges = {
+      for (final s in scenarios)
+        if (!s.leave && s.days.contains(day)) ...[s.from, s.to],
+    }.where((m) => m > minute && m < 1440).toList()
+      ..sort();
+    for (final m in edges) {
+      final next = scheduledAt(day, m);
+      if (next?.id != now?.id) return (m, next);
+    }
+    return null;
+  }
+
+  HeatingState copyWith({List<Thermostat>? thermostats, List<HeatingScenario>? scenarios, double? base, bool home = false}) => HeatingState(
         configured: configured,
         read: read,
         error: error,
         thermostats: thermostats ?? this.thermostats,
         scenarios: scenarios ?? this.scenarios,
-        // un comando a mano dall'app: lo scenario di prima non vale più
-        activeScenario: thermostats == null ? activeScenario : null,
-        activeScenarioId: thermostats == null ? activeScenarioId : null,
+        base: base ?? this.base,
+        // una scelta a mano chiude la pausa di «Esco di casa»
+        away: home ? null : away,
       );
 }
 
+/// La pausa di «Esco di casa»: lo scenario che il termostato tiene, e da quando.
+class HeatingAway {
+  const HeatingAway({this.scenarioId, this.name = 'Fuori casa', this.since});
+
+  factory HeatingAway.fromJson(Map<String, dynamic> json) {
+    final since = (json['dal'] as num?)?.toDouble();
+    return HeatingAway(
+      scenarioId: json['scenario'] as String?,
+      name: json['nome'] as String? ?? 'Fuori casa',
+      since: since == null ? null : DateTime.fromMillisecondsSinceEpoch((since * 1000).round()),
+    );
+  }
+
+  final String? scenarioId;
+  final String name;
+  final DateTime? since;
+}
+
 double? _double(Object? v) => (v as num?)?.toDouble();
+
+/// «06:30» → 390, «24:00» → 1440; 0 se non c'è.
+int minutesOf(String? text) {
+  final parts = (text ?? '').split(':');
+  if (parts.length != 2) return 0;
+  return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+}
+
+/// 390 → «06:30», 1440 → «24:00».
+String hhmm(int minutes) => '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
 class Thermostat {
   const Thermostat({
@@ -312,7 +378,6 @@ class Thermostat {
     this.pending = false,
     this.until,
     this.antifreeze = 5,
-    this.program = const [],
   });
 
   factory Thermostat.fromJson(Map<String, dynamic> json) => Thermostat(
@@ -330,17 +395,14 @@ class Thermostat {
         pending: json['pending'] == true,
         until: DateTime.tryParse(json['until'] as String? ?? ''),
         antifreeze: _double(json['antifreeze']) ?? 5,
-        program: [
-          for (final d in (json['program'] as List<dynamic>?) ?? const <dynamic>[]) ProgramDay.fromJson(d as Map<String, dynamic>),
-        ],
       );
 
   final String serial, name;
 
-  /// °C: quella misurata e quella voluta adesso (dal programma, o quella fissata a mano).
+  /// °C: quella misurata e quella voluta adesso (dalla settimana, o quella fissata a mano).
   final double? temperature, setpoint;
 
-  /// 'auto' (il programma), 'manual' (una temperatura fissa, anche a tempo) o 'off' (solo l'antigelo).
+  /// 'auto' (la settimana), 'manual' (una temperatura fissa, anche a tempo) o 'off' (solo l'antigelo).
   final String mode;
 
   /// La caldaia è accesa.
@@ -362,10 +424,9 @@ class Thermostat {
   /// Un comando è partito ma il termostato non si è ancora collegato per prenderlo.
   final bool pending;
 
-  /// Una temperatura a tempo: fino a quando, poi il programma.
+  /// Una temperatura a tempo: fino a quando, poi la settimana.
   final DateTime? until;
   final double antifreeze;
-  final List<ProgramDay> program;
 
   bool get off => mode == 'off';
 
@@ -384,69 +445,23 @@ class Thermostat {
         pending: pending ?? this.pending,
         until: until,
         antifreeze: antifreeze,
-        program: program,
       );
 }
 
-/// Un giorno del programma: 1 lunedì … 7 domenica, le fasce in minuti dalla mezzanotte.
-class ProgramDay {
-  const ProgramDay(this.day, this.segments);
-
-  factory ProgramDay.fromJson(Map<String, dynamic> json) => ProgramDay(
-        (json['day'] as num?)?.toInt() ?? 0,
-        [
-          for (final s in (json['segments'] as List<dynamic>?) ?? const <dynamic>[])
-            ProgramSegment(
-              ((s as Map<String, dynamic>)['from'] as num?)?.toInt() ?? 0,
-              (s['to'] as num?)?.toInt() ?? 1440,
-              _double(s['temperature']),
-            ),
-        ],
-      );
-
-  final int day;
-  final List<ProgramSegment> segments;
-}
-
-class ProgramSegment {
-  const ProgramSegment(this.from, this.to, this.temperature);
-
-  final int from, to;
-  final double? temperature;
-}
-
-/// Quanto dura uno scenario: 'sempre' (finché non si cambia), 'ore' ([hours]) o 'fino_a' ([at], «07:00»).
-class ScenarioDuration {
-  const ScenarioDuration(this.kind, {this.hours, this.at});
-
-  factory ScenarioDuration.fromJson(Map<String, dynamic>? json) => ScenarioDuration(
-        json?['tipo'] as String? ?? 'sempre',
-        hours: (json?['ore'] as num?)?.toInt(),
-        at: json?['ora'] as String?,
-      );
-
-  final String kind;
-  final int? hours;
-  final String? at;
-
-  Map<String, dynamic> toJson() => {'tipo': kind, 'ore': ?hours, 'ora': ?at};
-
-  @override
-  bool operator ==(Object other) => other is ScenarioDuration && other.kind == kind && other.hours == hours && other.at == at;
-
-  @override
-  int get hashCode => Object.hash(kind, hours, at);
-}
-
+/// Uno scenario del riscaldamento: una temperatura (null: spento, resta l'antigelo) nei giorni [days]
+/// (1 lunedì … 7 domenica) dalle [from] alle [to] (minuti dalla mezzanotte), oppure, con [leave], quella
+/// che tiene «Esco di casa» finché non si torna.
 class HeatingScenario {
   const HeatingScenario({
     required this.id,
     required this.name,
     this.icon = 'sole',
     this.temperature,
-    this.duration = const ScenarioDuration('sempre'),
-    this.withLeave = false,
-    this.withArrive = false,
+    this.leave = false,
+    this.days = const [],
+    this.from = 0,
+    this.to = 0,
+    this.color,
   });
 
   factory HeatingScenario.fromJson(Map<String, dynamic> json) => HeatingScenario(
@@ -454,27 +469,27 @@ class HeatingScenario {
         name: json['nome'] as String? ?? '',
         icon: json['icona'] as String? ?? 'sole',
         temperature: _double(json['temperatura']),
-        duration: ScenarioDuration.fromJson(json['durata'] as Map<String, dynamic>?),
-        withLeave: json['con_esco'] == true,
-        withArrive: json['con_entro'] == true,
+        leave: json['quando'] == 'esco',
+        days: [for (final d in (json['giorni'] as List<dynamic>?) ?? const <dynamic>[]) (d as num).toInt()],
+        from: minutesOf(json['dalle'] as String?),
+        to: minutesOf(json['alle'] as String?),
+        color: (json['colore'] as num?)?.toInt(),
       );
 
   final String id, name, icon;
-
-  /// °C; null: spento, resta l'antigelo.
   final double? temperature;
-  final ScenarioDuration duration;
+  final bool leave;
+  final List<int> days;
+  final int from, to;
 
-  /// Lo usano anche «Esco di casa» (il server) ed «Entro in casa» (l'app).
-  final bool withLeave, withArrive;
+  /// Il colore nella settimana: un indice dei colori degli scenari.
+  final int? color;
+
+  /// Vale il giorno [day] al minuto [minute].
+  bool covers(int day, int minute) => !leave && days.contains(day) && from <= minute && minute < to;
 
   /// Il corpo per casa-server (nuovo scenario o modifica).
-  Map<String, dynamic> toJson() => {
-        'nome': name,
-        'icona': icon,
-        'temperatura': temperature,
-        'durata': duration.toJson(),
-        'con_esco': withLeave,
-        'con_entro': withArrive,
-      };
+  Map<String, dynamic> toJson() => leave
+      ? {'nome': name, 'icona': icon, 'temperatura': temperature, 'quando': 'esco'}
+      : {'nome': name, 'icona': icon, 'temperatura': temperature, 'quando': 'orari', 'giorni': days, 'dalle': hhmm(from), 'alle': hhmm(to)};
 }

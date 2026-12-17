@@ -1,7 +1,8 @@
 // Il riscaldamento nella Casa: la riga del termostato nella scheda del suo piano (proposta A delle
 // bozze «Termostato — la carta nell'app Casa»: − la temperatura voluta +), la carta «Riscaldamento»
-// nella scheda Casa (proposta 1, larga sotto le altre) e quello che hanno in comune. Toccando
-// l'icona del termostato si apre la pagina del riscaldamento, con gli scenari.
+// nella scheda Casa (proposta 1, larga sotto le altre) e quello che hanno in comune: le icone e i
+// colori degli scenari, come si dicono giorni e ore. Toccando l'icona del termostato si apre la
+// pagina del riscaldamento, con la settimana e gli scenari.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -46,25 +47,64 @@ String untilText(DateTime until, DateTime now) {
 const scenarioIcons = <String, IconData>{
   'sole': Icons.wb_sunny_outlined,
   'luna': Icons.bedtime_outlined,
+  'caffe': Icons.coffee_outlined,
   'cena': Icons.restaurant_rounded,
   'divano': Icons.weekend_outlined,
-  'letto': Icons.bed_outlined,
+  'neve': Icons.ac_unit_rounded,
   'esco': Icons.logout_rounded,
   'entro': Icons.login_rounded,
-  'neve': Icons.ac_unit_rounded,
+  'letto': Icons.bed_outlined,
   'fiamma': Icons.local_fire_department_outlined,
   'casa': Icons.home_outlined,
 };
 
+/// Le icone da scegliere per uno scenario, come nella bozza: sei, in una riga anche sul telefono.
+const scenarioPicks = ['sole', 'luna', 'caffe', 'cena', 'divano', 'esco'];
+
 IconData scenarioIcon(String key) => scenarioIcons[key] ?? Icons.thermostat_rounded;
 
-/// Quanto dura uno scenario, in poche parole: «sempre», «2 ore», «fino alle 07:00», «7 giorni».
-String durationText(ScenarioDuration d) => switch (d.kind) {
-      'ore' when (d.hours ?? 0) % 24 == 0 && (d.hours ?? 0) >= 48 => '${d.hours! ~/ 24} giorni',
-      'ore' => d.hours == 1 ? '1 ora' : '${d.hours} ore',
-      'fino_a' => 'fino alle ${d.at}',
-      _ => 'sempre',
-    };
+/// I colori degli scenari nella settimana (quelli delle bozze: ocra, fiordo, ruggine, muschio, poi
+/// prugna e acqua): il server dà a ogni scenario il suo, come indice.
+const scenarioColors = [Color(0xFFC79A5C), Color(0xFF7E99A8), Color(0xFFC06B54), Color(0xFF8CA183), Color(0xFFA58BB3), Color(0xFF5E9C95)];
+
+Color scenarioColor(HeatingScenario s, [int index = 0]) => scenarioColors[(s.color ?? index) % scenarioColors.length];
+
+const _short = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+const _dayNames = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+
+List<int> _sorted(Iterable<int> days) => {...days}.toList()..sort();
+
+bool _inARow(List<int> d) => d.length >= 3 && d.last - d.first == d.length - 1;
+
+/// I giorni in breve: «Lun–Ven», «Sab e Dom», «Tutti i giorni», «Lun, Mer».
+String daysText(Iterable<int> days) {
+  final d = _sorted(days);
+  if (d.isEmpty) return 'Nessun giorno';
+  if (d.length == 7) return 'Tutti i giorni';
+  if (d.length == 2 && d.first == 6 && d.last == 7) return 'Sab e Dom';
+  if (_inARow(d)) return '${_short[d.first - 1]}–${_short[d.last - 1]}';
+  return d.map((x) => _short[x - 1]).join(', ');
+}
+
+/// I giorni in una frase: «Dal lunedì al venerdì», «Il sabato e la domenica», «Il lunedì e il giovedì».
+String daysSentence(Iterable<int> days) {
+  final d = _sorted(days);
+  if (d.isEmpty) return 'Nessun giorno';
+  if (d.length == 7) return 'Tutti i giorni';
+  String the(int x) => x == 7 ? 'la domenica' : 'il ${_dayNames[x - 1]}';
+  final text = _inARow(d)
+      ? 'dal ${_dayNames[d.first - 1]} ${d.last == 7 ? 'alla' : 'al'} ${_dayNames[d.last - 1]}'
+      : d.length == 1
+          ? the(d.first)
+          : '${d.take(d.length - 1).map(the).join(', ')} e ${the(d.last)}';
+  return text[0].toUpperCase() + text.substring(1);
+}
+
+/// Quando vale uno scenario: «Lun–Ven · 06:30–08:30», o «Con «Esco di casa»».
+String whenText(HeatingScenario s) => s.leave ? 'Con «Esco di casa»' : '${daysText(s.days)} · ${hhmm(s.from)}–${hhmm(s.to)}';
+
+/// La temperatura di uno scenario in breve: «21°», «20,5°», «Spento».
+String shortDeg(double? v) => v == null ? 'Spento' : (v == v.roundToDouble() ? '${v.toInt()}°' : deg(v));
 
 /// L'icona del termostato: la fiamma quando scalda, spento, senza collegamento, o il termometro.
 IconData thermostatIcon(Thermostat? t) {
@@ -116,7 +156,7 @@ class HeatingIconButton extends StatelessWidget {
   }
   if (t.stale) return ('Fermo ${since(t.lastUpdate, now)}', true);
   if (waiting || t.pending) return ('In attesa · entro ${t.updateMinutes ?? 15} min', false);
-  final what = t.heating ? 'scalda' : (t.off ? 'spento' : (t.mode == 'auto' ? 'automatico' : 'in pausa'));
+  final what = t.heating ? 'scalda' : (t.off ? 'spento' : (h.away != null ? 'fuori casa' : (t.mode == 'auto' ? 'automatico' : 'manuale')));
   return ('Ora ${deg(t.temperature)} · $what', false);
 }
 
@@ -208,7 +248,7 @@ class _ThermostatRowState extends ConsumerState<ThermostatRow> {
 }
 
 /// «Riscaldamento» nella scheda Casa, larga sotto le altre carte: l'icona (apre la pagina), lo
-/// scenario o il modo con la temperatura voluta, e quella di adesso grande.
+/// scenario di adesso o il modo con la temperatura voluta, e quella di adesso grande.
 class HeatingTile extends ConsumerWidget {
   const HeatingTile({super.key});
 
@@ -223,12 +263,16 @@ class HeatingTile extends ConsumerWidget {
     var alert = false;
     if (t == null || t.stale || t.pending) {
       (line, alert) = heatingLine(h, now);
+    } else if (h.away case final away?) {
+      line = '${away.name} · ${t.off ? 'antigelo ${deg(t.antifreeze)}' : deg(t.setpoint)}';
     } else if (t.off) {
       line = 'Spento · antigelo ${deg(t.antifreeze)}';
+    } else if (t.mode == 'auto') {
+      final s = h.scheduledAt(now.weekday, now.hour * 60 + now.minute);
+      line = '${s?.name ?? 'Automatico'} · ${deg(t.setpoint)}';
     } else {
-      final name = h.activeScenario ?? (t.mode == 'auto' ? 'Automatico' : 'Manuale');
       final until = t.until != null ? ' ${untilText(t.until!, now)}' : '';
-      line = '$name · ${deg(t.setpoint)}$until';
+      line = 'Manuale · ${deg(t.setpoint)}$until';
     }
     return Semantics(
       label: 'Riscaldamento: ${t == null || t.stale ? '' : 'adesso ${deg(t.temperature)}, '}$line',
