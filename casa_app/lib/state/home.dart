@@ -229,6 +229,13 @@ class HomeNotifier extends Notifier<HomeState> {
     state = state.copyWith(devices: [for (final d in state.devices) d.id == device.id ? device : d]);
   }
 
+  /// Le Shelly come le ha lasciate un'azione del server (una scena): una lettura partita prima non le
+  /// rimette com'erano.
+  void applyDevices(List<Device> devices) {
+    _version++;
+    state = state.copyWith(devices: devices, error: null);
+  }
+
   /// Spegne le luci accese che hanno una stanza («Esco di casa»).
   Future<Notice> allOff() async {
     final api = ref.read(apiProvider);

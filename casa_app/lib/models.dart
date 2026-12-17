@@ -493,3 +493,139 @@ class HeatingScenario {
       ? {'nome': name, 'icona': icon, 'temperatura': temperature, 'quando': 'esco'}
       : {'nome': name, 'icona': icon, 'temperatura': temperature, 'quando': 'orari', 'giorni': days, 'dalle': hhmm(from), 'alle': hhmm(to)};
 }
+
+/// Una luce di una scena: accesa (con [brightness] per un dimmer; null: come capita) o spenta.
+class SceneLight {
+  const SceneLight({required this.deviceId, required this.channelId, required this.on, this.brightness});
+
+  factory SceneLight.fromJson(Map<String, dynamic> json) => SceneLight(
+        deviceId: json['dispositivo'] as String? ?? '',
+        channelId: (json['uscita'] as num?)?.toInt() ?? 0,
+        on: json['accesa'] == true,
+        brightness: (json['luminosita'] as num?)?.toInt(),
+      );
+
+  final String deviceId;
+  final int channelId;
+  final bool on;
+  final int? brightness;
+
+  /// Come [DeviceChannel.key]: «deviceId/channelId».
+  String get key => '$deviceId/$channelId';
+
+  Map<String, dynamic> toJson() => {'dispositivo': deviceId, 'uscita': channelId, 'accesa': on, 'luminosita': on ? brightness : null};
+}
+
+/// Quando una scena parte da sola: nei giorni [days] (1 lunedì … 7 domenica), all'ora [at] (minuti
+/// dalla mezzanotte) o, con [sunset], al tramonto.
+class SceneStart {
+  const SceneStart({required this.days, this.at, this.sunset = false});
+
+  factory SceneStart.fromJson(Map<String, dynamic> json) => SceneStart(
+        days: [for (final d in (json['giorni'] as List<dynamic>?) ?? const <dynamic>[]) (d as num).toInt()],
+        at: json['ora'] == null ? null : minutesOf(json['ora'] as String?),
+        sunset: json['tramonto'] == true,
+      );
+
+  final List<int> days;
+  final int? at;
+  final bool sunset;
+
+  Map<String, dynamic> toJson() => {'giorni': days, if (sunset) 'tramonto': true else 'ora': hhmm(at ?? 0)};
+}
+
+/// Una scena della casa, da casa-server: uguale per tutti i telefoni. Le luci che non elenca restano
+/// come sono; [tv] null: la TV non la tocca. «Entro in casa» ([isArrival]) è fissa: cambia solo nelle luci.
+class HomeScene {
+  const HomeScene({required this.id, required this.name, this.icon = 'divano', this.lights = const [], this.tv, this.start, this.fixed = false});
+
+  factory HomeScene.fromJson(Map<String, dynamic> json) => HomeScene(
+        id: json['id'] as String? ?? '',
+        name: json['nome'] as String? ?? '',
+        icon: json['icona'] as String? ?? 'divano',
+        lights: [for (final l in (json['luci'] as List<dynamic>?) ?? const <dynamic>[]) SceneLight.fromJson(l as Map<String, dynamic>)],
+        tv: json['tv'] as bool?,
+        start: json['parte'] is Map<String, dynamic> ? SceneStart.fromJson(json['parte'] as Map<String, dynamic>) : null,
+        fixed: json['fissa'] == true,
+      );
+
+  final String id, name, icon;
+  final List<SceneLight> lights;
+  final bool? tv;
+  final SceneStart? start;
+  final bool fixed;
+
+  bool get isArrival => id == 'entro';
+
+  /// Il corpo per casa-server (nuova scena, modifica o «Prova adesso»).
+  Map<String, dynamic> toJson() => {
+        'nome': name,
+        'icona': icon,
+        'luci': [for (final l in lights) l.toJson()],
+        'tv': tv,
+        'parte': start?.toJson(),
+      };
+}
+
+/// Le scene di casa-server (GET scenes).
+class ScenesState {
+  const ScenesState({this.supported = false, this.loaded = false, this.scenes = const [], this.sunset, this.running});
+
+  factory ScenesState.fromJson(Map<String, dynamic> json) => ScenesState(
+        supported: true,
+        loaded: true,
+        scenes: [for (final s in (json['scene'] as List<dynamic>?) ?? const <dynamic>[]) HomeScene.fromJson(s as Map<String, dynamic>)],
+        sunset: json['tramonto'] == null ? null : minutesOf(json['tramonto'] as String?),
+      );
+
+  /// Il server sa fare le scene: una versione di prima risponde 404, e l'app fa come prima.
+  final bool supported;
+
+  /// La prima lettura è arrivata.
+  final bool loaded;
+  final List<HomeScene> scenes;
+
+  /// Il tramonto di oggi, in minuti; null se il server non sa dov'è la casa.
+  final int? sunset;
+
+  /// La scena che sta partendo, per la rotellina.
+  final String? running;
+
+  /// «Entro in casa».
+  HomeScene? get arrival => scenes.where((s) => s.isArrival).firstOrNull;
+
+  /// Le scene della carta «Scene»: tutte tranne «Entro in casa», che ha la sua carta.
+  List<HomeScene> get others => [for (final s in scenes) if (!s.isArrival) s];
+
+  ScenesState copyWith({List<HomeScene>? scenes, String? running, bool clearRunning = false}) => ScenesState(
+        supported: supported,
+        loaded: loaded,
+        scenes: scenes ?? this.scenes,
+        sunset: sunset,
+        running: clearRunning ? null : (running ?? this.running),
+      );
+}
+
+/// Com'è andata una scena: le luci cambiate e quelle che non hanno risposto, le Shelly come sono
+/// adesso, e cosa hanno detto la TV e il riscaldamento («Entro in casa» lo riprende).
+class SceneRun {
+  const SceneRun({required this.name, this.lights = 0, this.failed = 0, this.devices = const [], this.tvError, this.heatingScenario, this.heatingError});
+
+  factory SceneRun.fromJson(Map<String, dynamic> json) {
+    final heating = json['riscaldamento'] as Map<String, dynamic>?;
+    return SceneRun(
+      name: json['scena'] as String? ?? '',
+      lights: (json['luci'] as num?)?.toInt() ?? 0,
+      failed: (json['failed'] as num?)?.toInt() ?? 0,
+      devices: devicesFromJson(json['devices']),
+      tvError: (json['tv'] as Map<String, dynamic>?)?['error'] as String?,
+      heatingScenario: heating?['scenario'] as String?,
+      heatingError: heating?['error'] as String?,
+    );
+  }
+
+  final String name;
+  final int lights, failed;
+  final List<Device> devices;
+  final String? tvError, heatingScenario, heatingError;
+}

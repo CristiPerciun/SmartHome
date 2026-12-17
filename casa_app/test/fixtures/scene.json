@@ -1,0 +1,89 @@
+{
+ "scene": [
+  {
+   "id": "entro",
+   "nome": "Entro in casa",
+   "icona": "entro",
+   "luci": [
+    {
+     "dispositivo": "a4cf12000001",
+     "uscita": 0,
+     "accesa": true,
+     "luminosita": null
+    },
+    {
+     "dispositivo": "c4dd57000002",
+     "uscita": 1,
+     "accesa": true,
+     "luminosita": null
+    }
+   ],
+   "tv": null,
+   "parte": null,
+   "fissa": true
+  },
+  {
+   "id": "sera",
+   "nome": "Sera",
+   "icona": "divano",
+   "luci": [
+    {
+     "dispositivo": "c4dd57000003",
+     "uscita": 0,
+     "accesa": true,
+     "luminosita": 35
+    },
+    {
+     "dispositivo": "c4dd57000002",
+     "uscita": 1,
+     "accesa": false,
+     "luminosita": null
+    }
+   ],
+   "tv": true,
+   "parte": {
+    "giorni": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "ora": "19:30"
+   }
+  },
+  {
+   "id": "notte",
+   "nome": "Notte",
+   "icona": "luna",
+   "luci": [
+    {
+     "dispositivo": "a4cf12000001",
+     "uscita": 0,
+     "accesa": false,
+     "luminosita": null
+    },
+    {
+     "dispositivo": "c4dd57000003",
+     "uscita": 0,
+     "accesa": true,
+     "luminosita": 10
+    }
+   ],
+   "tv": null,
+   "parte": {
+    "giorni": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "tramonto": true
+   }
+  }
+ ],
+ "tramonto": "16:39"
+}

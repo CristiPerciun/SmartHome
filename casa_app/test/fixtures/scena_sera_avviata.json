@@ -1,0 +1,116 @@
+{
+ "scena": "Sera",
+ "luci": 2,
+ "failed": 0,
+ "devices": [
+  {
+   "id": "c4dd57000003",
+   "ip": "192.168.1.23",
+   "gen": 2,
+   "model": "SNDM-0013US",
+   "name": "Camera retro",
+   "online": true,
+   "channels": [
+    {
+     "id": 0,
+     "kind": "light",
+     "name": "",
+     "on": true,
+     "brightness": 35,
+     "position": null,
+     "state": null,
+     "power": null,
+     "label": "Lampada",
+     "room": "camera-retro"
+    }
+   ]
+  },
+  {
+   "id": "a4cf12000001",
+   "ip": "192.168.1.21",
+   "gen": 1,
+   "model": "SHSW-PM",
+   "name": "Garage",
+   "online": true,
+   "channels": [
+    {
+     "id": 0,
+     "kind": "switch",
+     "name": "",
+     "on": false,
+     "brightness": null,
+     "position": null,
+     "state": null,
+     "power": 0.0,
+     "label": "Luce garage",
+     "room": "autorimessa"
+    }
+   ]
+  },
+  {
+   "id": "c4dd57000005",
+   "ip": "192.168.1.25",
+   "gen": 2,
+   "model": "SNSW-001X16EU",
+   "name": "Portico",
+   "online": false,
+   "channels": []
+  },
+  {
+   "id": "c4dd57000002",
+   "ip": "192.168.1.22",
+   "gen": 2,
+   "model": "SNSW-102P16EU",
+   "name": "Soggiorno",
+   "online": true,
+   "channels": [
+    {
+     "id": 0,
+     "kind": "switch",
+     "name": "Lampadario",
+     "on": false,
+     "brightness": null,
+     "position": null,
+     "state": null,
+     "power": 0.0,
+     "label": "Lampadario",
+     "room": null
+    },
+    {
+     "id": 1,
+     "kind": "switch",
+     "name": "Faretti",
+     "on": false,
+     "brightness": null,
+     "position": null,
+     "state": null,
+     "power": 42.5,
+     "label": "Faretti",
+     "room": "soggiorno"
+    }
+   ]
+  },
+  {
+   "id": "a4cf12000004",
+   "ip": "192.168.1.24",
+   "gen": 1,
+   "model": "SHSW-25",
+   "name": "Tapparella cucina",
+   "online": true,
+   "channels": [
+    {
+     "id": 0,
+     "kind": "cover",
+     "name": "Tapparella",
+     "on": null,
+     "brightness": null,
+     "position": 50,
+     "state": "stopped",
+     "power": 0.0,
+     "label": "Tapparella",
+     "room": "cucina"
+    }
+   ]
+  }
+ ]
+}

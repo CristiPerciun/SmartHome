@@ -101,6 +101,9 @@
      - In tema scuro i massimi sono quasi uguali: Terra → Primo 3,8% prima e 4,1% dopo, il resto identico.
      - In tema chiaro i massimi salgono di circa un quarto (zoom sulla cucina 22% prima, 27% dopo). Non è il movimento: è la graniglia, che scorrendo cambia più pixel del legno.
    - **Da decidere:** il LED sulla parete delle finestre della cucina (dal disegno del 14/12) nelle foto non si vede.
+15. **La TV e il riscaldamento** (16 e 17/12, sessione «TV e termostato»). La TV della sala nel Secondo piano, con il telecomando e lo switch che segue la TV vera («Si accende…» finché la TV non conferma); il termostato Finder 1C.91 con la riga nel Primo piano, la carta «Riscaldamento» nella Casa e la sua pagina. Bozze sul canvas «Termostato — la carta nell'app Casa» (https://claude.ai/artifact/WnKh6s5vne1ivMs7qP8SDR): scelte la riga A, la carta 1 e, per gli scenari, la proposta B «Disegnato sulla settimana» (scenari con giorni e ore, che sono il programma della settimana del termostato; «Esco di casa» la mette in pausa).
+16. **Scene e automazioni** (17/12). Bozze sul canvas «Scene e automazioni — bozze» (https://claude.ai/artifact/YPoPShcFHuAnVtas9rspzL): tre modi per le scene nella Casa (A tessere, B fila che scorre, C carta) e due per le automazioni (X dentro la scena, Y nella pagina della luce). Scelte la **C · La carta Scene** e la **X**: una scena dice per ogni luce se la lascia, la spegne o la accende (con la luminosità), può accendere o spegnere la TV, e può partire da sola nei giorni scelti a un'ora o al tramonto. Le scene stanno su casa-server (`scene.py`), che le fa partire anche a telefono spento; «Entro in casa» è diventata una scena del server, uguale su tutti i telefoni (la prima volta l'app porta sul server la scelta che il telefono aveva). Nell'app: `lib/ui/scenes.dart`, `lib/state/scenes.dart`; test in `test/scenes_test.dart`.
+
 ## File
 
 | File | Cos'è |
@@ -165,7 +168,8 @@ Dopo una ricompilazione, `casa3d.js` va ricaricato sul canvas: cambia l'indirizz
 - [ ] Se serve il canvas allineato all'app: caricare il `casa3d.js` nuovo sul canvas e cambiare il `/_blob/…` nelle sei schermate.
 - [ ] Nell'Accesso del canvas la frase dice ancora «Entra con l'account FitAI…». Dal 14/12 l'app usa gli account del Raspberry e dice «Entra con il tuo account di casa…».
 - [ ] Il canvas «App Casa con la casa 3D» mostra ancora la grafica di prima (grafite, Barlow, ambra): dal 14/12 l'app segue la proposta 6 «Sistem» (punto 8) e, sul telefono, la bozza A con le carte (punto 10).
-- [ ] Quando casa-server li saprà comandare: cancello, scene («Sera»), automazioni e tonalità della luce, come nella proposta 6. Con le scene sul server, «Entro in casa» potrà essere la stessa su tutti i telefoni (oggi la scelta delle luci è di ciascun telefono).
+- [x] Scene («Sera») e automazioni sul server, con «Entro in casa» uguale su tutti i telefoni (punto 16).
+- [ ] Quando casa-server li saprà comandare: cancello e tonalità della luce, come nella proposta 6.
 - [x] Scegliere una delle tre bozze del punto 9: scelta la A, nell'app con le carte (punto 10).
 - [ ] Provare l'app con le Shelly vere, dopo averla copiata sul Raspberry (README, «Aggiornare»).
 - [ ] Confermare con l'utente le pareti delle strisce LED (soggiorno: sinistra; cucina: fondo e sinistra): vengono da un disegno a mano.

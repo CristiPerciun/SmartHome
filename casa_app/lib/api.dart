@@ -102,6 +102,33 @@ class CasaApi {
     );
   }
 
+  /// Le scene. Un server di prima delle scene (404) risponde «non le sa fare»: l'app fa come prima.
+  Future<ScenesState> scenes() async {
+    try {
+      return ScenesState.fromJson(await _send('GET', 'scenes'));
+    } on ApiException catch (e) {
+      if (e.status == 404 || e.status == 405) return const ScenesState(loaded: true);
+      rethrow;
+    }
+  }
+
+  /// Una nuova scena: le scene, e l'id che il server le ha dato.
+  Future<(ScenesState, String?)> sceneAdd(HomeScene s) async {
+    final data = await _send('POST', 'scenes', s.toJson());
+    return (ScenesState.fromJson(data), data['creata'] as String?);
+  }
+
+  Future<ScenesState> sceneUpdate(String id, HomeScene s) async =>
+      ScenesState.fromJson(await _send('PATCH', 'scenes/${Uri.encodeComponent(id)}', s.toJson()));
+
+  Future<ScenesState> sceneRemove(String id) async => ScenesState.fromJson(await _send('DELETE', 'scenes/${Uri.encodeComponent(id)}'));
+
+  /// Fa una scena salvata.
+  Future<SceneRun> sceneRun(String id) async => SceneRun.fromJson(await _send('POST', 'scenes/${Uri.encodeComponent(id)}/avvia'));
+
+  /// «Prova adesso»: fa una scena non ancora salvata.
+  Future<SceneRun> sceneTry(HomeScene s) async => SceneRun.fromJson(await _send('POST', 'scenes/prova', s.toJson()));
+
   /// La TV della sala. Un server senza TV, o di prima della TV (404), risponde «non configurata».
   Future<TvState> tv() async {
     try {

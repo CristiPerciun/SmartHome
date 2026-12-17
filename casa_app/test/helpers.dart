@@ -26,7 +26,14 @@ http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.by
     );
 
 class FakeServer {
-  FakeServer({this.down = false, this.tv, this.heating});
+  FakeServer({this.down = false, this.tv, this.heating, this.scenes});
+
+  /// Le scene come le direbbe GET scenes; null: un server di prima delle scene (404).
+  Map<String, dynamic>? scenes;
+
+  /// Le scene di test/fixtures/scene.json: «Entro in casa» (Luce garage e Faretti), «Sera» (la Lampada
+  /// al 35%, i Faretti spenti, la TV; da sola dal lunedì al venerdì alle 19:30) e «Notte» (al tramonto).
+  static Map<String, dynamic> casaScenes() => fixture('scene.json') as Map<String, dynamic>;
 
   /// Il riscaldamento come lo direbbe GET termostato; null: un server senza termostato (404).
   Map<String, dynamic>? heating;
@@ -177,6 +184,39 @@ class FakeServer {
     return jsonResponse({'detail': 'Not Found'}, 404);
   }
 
+  /// Le scene finte: si aggiungono («nuova»), si cambiano («Entro in casa» solo nelle luci), si tolgono
+  /// e si fanno: il risultato è quello vero di «Sera» con il nome della scena.
+  http.Response _scenes(String call, Map<String, dynamic>? body) {
+    final s = scenes;
+    if (s == null) return jsonResponse({'detail': 'Not Found'}, 404);
+    final list = s['scene'] as List<dynamic>;
+    Map<String, dynamic>? scene(String id) => list.cast<Map<String, dynamic>>().where((x) => x['id'] == id).firstOrNull;
+    Map<String, dynamic> ran(String name) => {...fixture('scena_sera_avviata.json') as Map<String, dynamic>, 'scena': name};
+    switch (call) {
+      case 'GET scenes':
+        return jsonResponse(s);
+      case 'POST scenes':
+        list.add({'id': 'nuova', ...?body});
+        return jsonResponse({...s, 'creata': 'nuova'});
+      case 'POST scenes/prova':
+        return jsonResponse(ran('${body?['nome']}'));
+    }
+    final parts = call.split(' ').last.split('/');
+    final found = parts.length > 1 ? scene(parts[1]) : null;
+    if (found == null) return jsonResponse({'detail': 'Scena non trovata'}, 404);
+    if (call.startsWith('PATCH ')) {
+      found.addAll(found['fissa'] == true ? {'luci': body?['luci']} : body ?? const {});
+      return jsonResponse(s);
+    }
+    if (call.startsWith('DELETE ')) {
+      if (found['fissa'] == true) return jsonResponse({'detail': '«${found['nome']}» non si toglie: puoi cambiarne le luci'}, 422);
+      list.remove(found);
+      return jsonResponse(s);
+    }
+    if (call.endsWith('/avvia')) return jsonResponse(ran('${found['nome']}'));
+    return jsonResponse({'detail': 'Not Found'}, 404);
+  }
+
   /// «Esco di casa» sul riscaldamento: la settimana in pausa con lo scenario per uscire, se c'è e se
   /// il termostato non è spento.
   Map<String, dynamic>? _leave() {
@@ -203,6 +243,9 @@ class FakeServer {
     if (path == 'tv' || path.startsWith('tv/')) return _tv(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
     if (path == 'termostato' || path.startsWith('termostato/')) {
       return _heating(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
+    }
+    if (path == 'scenes' || (path.startsWith('scenes/') && path != 'scenes/all-off')) {
+      return _scenes(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
     }
     switch (call) {
       case 'GET rooms':

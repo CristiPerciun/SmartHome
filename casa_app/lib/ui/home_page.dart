@@ -21,6 +21,7 @@ import '../state/auth.dart';
 import '../state/focus.dart';
 import '../state/heating.dart';
 import '../state/home.dart';
+import '../state/scenes.dart';
 import '../state/tv.dart';
 import '../state/view.dart';
 import '../theme.dart';
@@ -29,6 +30,7 @@ import 'channel_page.dart';
 import 'floor_bar.dart';
 import 'heating.dart';
 import 'house_3d.dart';
+import 'scenes.dart';
 import 'settings_page.dart';
 import 'side_menu.dart';
 import 'tv_page.dart';
@@ -382,18 +384,23 @@ class _Tiles extends StatelessWidget {
   }
 }
 
-/// La scheda Casa: le carte delle scene e dello stato e, larga sotto, «Riscaldamento» se il server ha
-/// un termostato.
+/// La scheda Casa: le carte delle scene e dello stato, la carta «Scene» se il server le sa fare (la
+/// proposta C delle bozze «Scene e automazioni») e, larga sotto, «Riscaldamento» se c'è un termostato.
 class _CasaPanel extends ConsumerWidget {
   const _CasaPanel();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final heating = ref.watch(heatingProvider.select((h) => h.configured));
+    final scenes = ref.watch(scenesProvider.select((s) => s.supported));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: [const _Tiles(), if (heating) ...[const SizedBox(height: 12), const HeatingTile()]],
+      children: [
+        const _Tiles(),
+        if (scenes) ...[const SizedBox(height: 12), const ScenesCard()],
+        if (heating) ...[const SizedBox(height: 12), const HeatingTile()],
+      ],
     );
   }
 }
@@ -625,13 +632,16 @@ class _LeaveTile extends ConsumerWidget {
   }
 }
 
-/// «Entro in casa»: accende le luci scelte su questo telefono. La prima volta, o tenendola premuta, si
-/// apre il foglio per sceglierle. È piena quando quelle luci sono tutte accese.
+/// «Entro in casa»: accende le sue luci. Con un server che sa fare le scene è la scena «Entro in casa»,
+/// uguale su tutti i telefoni (e riprende il riscaldamento); con uno di prima, le luci scelte su questo
+/// telefono. La prima volta, o tenendola premuta, si scelgono le luci. È piena quando sono tutte accese.
 class _ArriveTile extends ConsumerWidget {
   const _ArriveTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final arrival = ref.watch(scenesProvider.select((s) => s.supported ? s.arrival : null));
+    if (arrival != null) return _SharedArriveTile(scene: arrival);
     final lights = ref.watch(arrivalLightsProvider);
     final busy = ref.watch(homeProvider.select((s) => s.arriveBusy));
     final allOn = lights.isNotEmpty && lights.every((i) => i.device.online && i.channel.isOn);
@@ -668,6 +678,46 @@ class _ArriveTile extends ConsumerWidget {
         await arrive();
       },
       onLongPress: () => chooseArrival(context),
+    );
+  }
+}
+
+/// «Entro in casa» come scena del server: la stessa su tutti i telefoni.
+class _SharedArriveTile extends ConsumerWidget {
+  const _SharedArriveTile({required this.scene});
+
+  final HomeScene scene;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final devices = ref.watch(homeProvider.select((s) => s.devices));
+    final busy = ref.watch(scenesProvider.select((s) => s.running == scene.id));
+    final n = scene.lights.length;
+
+    Future<void> arrive() async {
+      var s = scene;
+      if (s.lights.isEmpty) {
+        if (!await openScene(context, scene: s)) return;
+        final saved = ref.read(scenesProvider).arrival;
+        if (saved == null || saved.lights.isEmpty) return;
+        s = saved;
+      }
+      final notice = await ref.read(scenesProvider.notifier).run(s);
+      if (context.mounted) showToast(context, notice.message, error: notice.error);
+    }
+
+    return ActionTile(
+      icon: Icons.login_rounded,
+      label: 'Entro in casa',
+      hint: switch (n) {
+        0 => 'Scegli le luci da accendere',
+        1 => 'Accende 1 luce. Tieni premuto per scegliere le luci',
+        _ => 'Accende $n luci. Tieni premuto per scegliere le luci',
+      },
+      active: sceneActive(scene, devices),
+      busy: busy,
+      onTap: arrive,
+      onLongPress: () => openScene(context, scene: scene),
     );
   }
 }

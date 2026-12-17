@@ -8,12 +8,14 @@ import '../house.dart';
 import '../models.dart';
 import '../state/auth.dart';
 import '../state/home.dart';
+import '../state/scenes.dart';
 import '../state/settings.dart';
 import '../state/view.dart';
 import '../theme.dart';
 import 'account_sheets.dart';
 import 'arrival_sheet.dart';
 import 'house_3d.dart';
+import 'scenes.dart';
 import 'widgets.dart';
 
 /// La pagina, sopra la Casa.
@@ -308,7 +310,18 @@ class _ArrivalSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Casa.of(context);
-    final names = [for (final i in ref.watch(arrivalLightsProvider)) i.channel.label];
+    // con un server che sa fare le scene, «Entro in casa» è la scena del server, uguale per tutti
+    final shared = ref.watch(scenesProvider.select((s) => s.supported ? s.arrival : null));
+    final List<String> names;
+    if (shared != null) {
+      final labels = {
+        for (final g in ref.watch(roomGroupsProvider))
+          for (final i in g.items) i.key: i.channel.label,
+      };
+      names = [for (final l in shared.lights) ?labels[l.key]];
+    } else {
+      names = [for (final i in ref.watch(arrivalLightsProvider)) i.channel.label];
+    }
     final list = switch (names.length) {
       0 => '',
       1 => names.single,
@@ -319,14 +332,18 @@ class _ArrivalSection extends ConsumerWidget {
       children: [
         SectionTitle(
           'Entro in casa',
-          trailing: CasaButton(label: 'Scegli le luci', size: ButtonSize.sm, onPressed: () => chooseArrival(context)),
+          trailing: CasaButton(
+            label: 'Scegli le luci',
+            size: ButtonSize.sm,
+            onPressed: () => shared != null ? openScene(context, scene: shared) : chooseArrival(context),
+          ),
         ),
         const SizedBox(height: 6),
         Text(
           names.isEmpty ? 'Nessuna luce scelta: la carta «Entro in casa» te le chiede al primo tocco.' : 'Accende $list.',
           style: c.text(TextScale.sm, color: c.caption),
         ),
-        Text('La scelta resta su questo telefono.', style: c.text(TextScale.xs, color: c.caption)),
+        Text(shared != null ? 'Uguale su tutti i telefoni di casa.' : 'La scelta resta su questo telefono.', style: c.text(TextScale.xs, color: c.caption)),
       ],
     );
   }
