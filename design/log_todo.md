@@ -89,6 +89,18 @@
    - curva del movimento più dolce (smootherstep, 1,2 s): a metà va a circa metà della velocità di prima;
    - un tocco durante un passaggio non ferma la telecamera: il movimento nuovo prende il posto di quello in corso e ne tiene la velocità.
    - Misura (60 fotogrammi al secondo simulati, quota di pixel che cambia da un fotogramma al successivo): primo fotogramma dopo il tocco 0% in tutti i passaggi, prima fino al 7,5%; il massimo a metà movimento è più basso di circa un terzo. Nella demo a misura di telefono il canvas resta lo stesso al cambio scheda: il lato Flutter non andava cambiato.
+14. **Cucina aperta sul soggiorno** (17/12, dalle foto). Il muro tra cucina e soggiorno è stato abbattuto in parte. In `data.js`:
+   - **Il muro e la cucina** (misure lette dalle foto, da verificare):
+     - il muro diventa un muretto alto 88 cm dalla parete di sinistra fino a x 280, base della penisola, poi un passaggio aperto fino alla parete di destra. Sopra resta una fascia di 30 cm, le aperture di tipo `open`, senza telaio;
+     - la cucina (`KITCHEN`, al primo piano): penisola con basi bianche, piano scuro e piano a induzione; in fondo il tavolo in legno, 85 × 146 cm, a filo verso la sala e sporgente in cucina; lavello e pensili sulla parete di sinistra; colonne in noce con il vano a giorno nell'angolo verso le finestre.
+   - **Pavimenti e LED:**
+     - pavimenti `granite` (graniglia lucida) in sala e `planks` (listoni scuri) in cucina;
+     - LED della sala anche sulla fascia sopra l'apertura e sulla parete di destra fino alla scala;
+     - in cucina il LED della parete di sinistra è sotto i pensili, bianco freddo (`z`, `wash`, `cold` in `LED`).
+   - **Misura dei passaggi, prima e dopo** (stesso metodo del punto 13): primo fotogramma 0% ovunque, stessi fotogrammi fermi e stessa durata, tempi sotto i 5 ms per fotogramma.
+     - In tema scuro i massimi sono quasi uguali: Terra → Primo 3,8% prima e 4,1% dopo, il resto identico.
+     - In tema chiaro i massimi salgono di circa un quarto (zoom sulla cucina 22% prima, 27% dopo). Non è il movimento: è la graniglia, che scorrendo cambia più pixel del legno.
+   - **Da decidere:** il LED sulla parete delle finestre della cucina (dal disegno del 14/12) nelle foto non si vede.
 ## File
 
 | File | Cos'è |

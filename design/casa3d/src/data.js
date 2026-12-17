@@ -24,6 +24,7 @@ const win = (a, b, z0 = 90, z1 = 230) => ({ a, b, z0, z1, k: 'win' });
 const door = (a, b) => ({ a, b, z0: 0, z1: 210, k: 'door' });
 const fwin = (a, b) => ({ a, b, z0: 0, z1: 230, k: 'fwin' });
 const gar = (a, b) => ({ a, b, z0: 0, z1: 215, k: 'garage' });
+const open = (a, b, z0, z1) => ({ a, b, z0, z1, k: 'open' }); // a hole with no frame: the wall stays below z0 and above z1
 
 export const WALLS = [
   // piano terra
@@ -42,7 +43,10 @@ export const WALLS = [
   W(1, 0, 503, 0, 30, [win(151, 291), win(357, 457)]),
   W(1, 0, 15, 30, 952), W(1, 488, 503, 30, 952),
   W(1, 0, 503, 952, 982, [fwin(79, 169), win(172, 252)]),
-  W(1, 15, 488, 290, 300, [door(399, 479)]),
+  // kitchen | living room, partly taken down (photos of 17/12/2026; the door 399-479 is gone): up to x 280 it stays
+  // 88 cm high, the base of the peninsula; from there to the right wall it is open; above, a 30 cm header with the
+  // living room's LED cove. Lengths read from the photos, not measured.
+  W(1, 15, 488, 290, 300, [open(15, 280, 88, 240), open(280, 488, 0, 240)]),
   // secondo piano
   W(2, 0, 503, 0, 30, [win(151, 291), win(357, 457)]),
   W(2, 0, 15, 30, 952), W(2, 488, 503, 30, 952),
@@ -109,14 +113,18 @@ export const ROOMS = [
     size: '3,69 × 4,15 m, meno l\'angolo della scala',
     open: 'Finestra alta 1,80 × 0,69 m sul retro; porte verso bagno, autorimessa e scala.',
     pen: 'Rilievo: profondità 4,15 m (in pianta 4,05) e finestra 1,80 × 0,69 m (in pianta 1,70 × 0,65).' },
-  { id: 'cucina', f: 1, name: 'Cucina', fin: 'kitchen', lab: [250, 160], plan: 12.29,
-    poly: [[15, 30], [488, 30], [488, 290], [15, 290]],
+  // the kitchen floor also covers the open part of the old wall line, up to the living room
+  { id: 'cucina', f: 1, name: 'Cucina', fin: 'planks', lab: [250, 160], plan: 12.29,
+    poly: [[15, 30], [488, 30], [488, 300], [280, 300], [280, 290], [15, 290]],
     size: '4,73 × 2,60 m',
-    open: 'Finestre da 1,40 × 1,40 m e 1,00 × 1,40 m; porta da 0,80 m sul soggiorno.' },
-  { id: 'soggiorno', f: 1, name: 'Soggiorno', fin: 'wood', lab: [200, 620], plan: 26.01,
+    open: 'Finestre da 1,40 × 1,40 m e 1,00 × 1,40 m; aperta sul soggiorno: penisola sul muretto e passaggio di circa 2,10 m.',
+    arr: 'Cucina a L: colonne in noce nell\'angolo verso le finestre, con il vano a giorno; lavello sulla parete di sinistra sotto i pensili con il LED; penisola con il piano a induzione sul muretto verso il soggiorno e, in fondo, il tavolo in legno che dalla penisola entra in cucina. Pavimento in listoni effetto legno scuro.',
+    pen: 'Foto del 17/12/2026: il muro verso il soggiorno è stato abbattuto in parte. Misure lette dalle foto, da verificare.' },
+  { id: 'soggiorno', f: 1, name: 'Soggiorno', fin: 'granite', lab: [200, 620], plan: 26.01,
     poly: [[15, 300], [488, 300], [488, 520], [398, 520], [398, 862], [311, 862], [311, 952], [15, 952]],
     size: '4,73 × 6,52 m, scala compresa',
-    open: 'Portafinestra 0,90 × 2,30 m e finestra 0,80 × 1,40 m sul portico; lungo la scala la parete attrezzata di 3,10 × 2,70 m.',
+    open: 'Portafinestra 0,90 × 2,30 m e finestra 0,80 × 1,40 m sul portico; verso la cucina la penisola sul muretto e il passaggio aperto; lungo la scala la parete attrezzata di 3,10 × 2,70 m.',
+    arr: 'Pavimento in graniglia lucida rosso-bruna; LED nel controsoffitto lungo le pareti e sopra l\'apertura verso la cucina.',
     pen: 'Nota a penna: nell\'angolo la scala gira con gradini a ventaglio (piè d\'oca), non disegnati in pianta.' },
   { id: 'portico', f: 1, name: 'Portico', fin: 'out', lab: [200, 1072], out: true,
     poly: [[5, 982], [498, 982], [498, 1156], [5, 1156]],
@@ -227,6 +235,29 @@ export const FURNITURE = (() => {
   return F;
 })();
 
+// the kitchen in the photos of 17/12/2026, heights from the first-floor floor (cm); sizes read from the photos
+export const KITCHEN = (() => {
+  const F = [];
+  const add = (m, x0, x1, y0, y1, z0, z1) => F.push(['box', m, x0, x1, y0, y1, z0, z1]);
+  // the peninsula on the half-wall: white base units on the kitchen side, dark top with the induction hob,
+  // then the thick wooden table at its end: flush with the peninsula on the living room side, it reaches into the kitchen
+  add('white', 15, 237, 230, 290, 10, 88);
+  add('plinth', 15, 237, 236, 290, 0, 10);
+  add('stone', 15, 237, 228, 306, 88, 92);
+  add('glass', 130, 198, 244, 296, 92, 92.6);
+  add('ash', 237, 322, 160, 306, 88, 95);
+  // along the left wall: base units, dark top with the sink, wall cabinets with the LED under them
+  add('white', 15, 75, 92, 230, 10, 88);
+  add('plinth', 15, 69, 92, 230, 0, 10);
+  add('stone', 15, 77, 90, 228, 88, 92);
+  add('steel', 24, 66, 132, 182, 92, 92.4);
+  add('taupe', 15, 50, 92, 228, 146, 216);
+  // the tall walnut columns in the corner by the window wall, with the open niche
+  add('walnut', 15, 75, 30, 92, 0, 230);
+  add('niche', 75, 75.6, 38, 86, 96, 142);
+  return F;
+})();
+
 export const area = (poly) => {
   let s = 0;
   for (let i = 0; i < poly.length; i++) {
@@ -241,12 +272,18 @@ export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
 
 export const heightText = (r) => (r.id === 'terrazzo' ? 'All\'aperto' : fmt(LEVELS[r.f].h / 100) + ' m');
 
-// LED strips along the walls, lit with their room (the user's drawing of 14/12/2026). A strip runs `along` the x or y
-// axis on the inner face of the wall at `at` (plan cm), from `from` to `to`; `dir` is the side of the room (+1 / -1).
+// LED strips along the walls, lit with their room (the user's drawing of 14/12/2026, then the photos of 17/12/2026).
+// A strip runs `along` the x or y axis on the inner face of the wall at `at` (plan cm), from `from` to `to`; `dir` is
+// the side of the room (+1 / -1). By default it sits just under the ceiling and lights the wall 95 cm down; `z` puts it
+// lower (its top, from the floor), `wash` is how far down it lights, `cold` is a cool white.
 export const LED = {
-  soggiorno: [{ along: 'y', at: 15, from: 300, to: 952, dir: 1 }],          // living room: left wall (dimmer)
+  soggiorno: [                                                              // living room (dimmer): the ceiling cove
+    { along: 'y', at: 15, from: 300, to: 952, dir: 1 },                     //   left wall
+    { along: 'x', at: 300, from: 15, to: 488, dir: 1, wash: 30 },           //   the header over the kitchen opening
+    { along: 'y', at: 488, from: 300, to: 520, dir: -1 },                   //   right wall, up to the stair
+  ],
   cucina: [
-    { along: 'x', at: 30, from: 15, to: 488, dir: 1 },                      // kitchen: back wall
-    { along: 'y', at: 15, from: 30, to: 290, dir: 1 },                      // kitchen: left wall
+    { along: 'x', at: 30, from: 15, to: 488, dir: 1 },                      // kitchen: back wall (the user's drawing)
+    { along: 'y', at: 15, from: 92, to: 228, dir: 1, z: 146, wash: 54, cold: true }, // under the wall cabinets, over the sink
   ],
 };

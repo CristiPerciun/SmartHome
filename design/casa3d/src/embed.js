@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE, LED } from './data.js';
+import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE, KITCHEN, LED } from './data.js';
 import PARETE_DATA from './parete.json';
 
 const CX = 251.5, CY = 491;
@@ -35,7 +35,10 @@ const COL = {
 const FLOOR = {
   wood: [0xffffff, 'oak', 1.6, 0.62], tile: [0xdce4e6, 'tiles', 0.8, 0.35], kitchen: [0xece5d9, 'tiles', 1.2, 0.4],
   out: [0xd9a487, 'tiles', 1.6, 0.85], raw: [0xc9c5bd, 'plaster', 2, 0.95],
+  // living room: polished red-brown terrazzo; kitchen: dark wood-effect planks (photos of 17/12/2026)
+  granite: [0xffffff, 'granite', 1.2, 0.22], planks: [0x63544b, 'oak', 1.6, 0.5],
 };
+const LEDCOLD = new THREE.Color(0xdfe9ff); // cool white, under the kitchen wall cabinets
 const LAMPC = new THREE.Color(0xffb35c);
 const LEDC = new THREE.Color(0xffd29a); // warm white LED strips
 const GLOWC = new THREE.Color(0xf6c56c);
@@ -101,6 +104,17 @@ const PATS = {
       g.fillRect(i * t + 2, j * t + 2, t - 4, t - 4);
     }
     grain(g, S, rand, 900, 200, 255, 2);
+  }),
+  // terrazzo (graniglia): stone chips from dark red to almost white on a red-brown ground
+  granite: () => pattern('granite', 512, (g, S, rand) => {
+    g.fillStyle = '#7c4b3d';
+    g.fillRect(0, 0, S, S);
+    const chips = ['#4e2a21', '#965f4b', '#b98a74', '#2f1d19', '#d6b7a4', '#6b3f33', '#a06a53'];
+    for (let i = 0; i < 26000; i++) {
+      const s = 1 + rand() * 2.4;
+      g.fillStyle = chips[Math.floor(rand() * chips.length)];
+      g.fillRect(rand() * S, rand() * S, s, s * (0.6 + rand() * 0.8));
+    }
   }),
   grass: () => pattern('grass', 512, (g, S, rand) => {
     g.fillStyle = '#5f7a45';
@@ -485,14 +499,16 @@ function create(canvas) {
     tag(parete, 1);
   }
 
-  // furniture from the photo of the back bedroom and the walk-in closet
-  {
+  // furniture from the photos: the back bedroom and the walk-in closet (second floor), the kitchen (first floor)
+  const FM = { brown: 0x4a3224, carcass: 0x4f3727, oak: 0xc9a173, gap: 0x2b211b, rail: 0xc7cbcf, track: 0xeceae5, white: 0xf2f0ec,
+    black: 0x0c0f11, screen: 0x1c2429, pot: 0xb4744d, leaf: 0x5f7f3e, wood: 0x5a3c2a, linen: 0xf3efe6,
+    stone: 0x2e2f31, glass: 0x0b0d10, ash: 0x8b5a2b, walnut: 0x4a2f20, taupe: 0xd6d0c6, plinth: 0x3a3836, steel: 0x55585c, niche: 0xe9e5de };
+  const FROUGH = { glass: 0.12, stone: 0.45, steel: 0.35, rail: 0.3 };
+  for (const [list, floor] of [[FURNITURE, 2], [KITCHEN, 1]]) {
     const furn = new THREE.Group();
-    const zf = LEVELS[2].z;
-    const FM = { brown: 0x4a3224, carcass: 0x4f3727, oak: 0xc9a173, gap: 0x2b211b, rail: 0xc7cbcf, track: 0xeceae5, white: 0xf2f0ec,
-      black: 0x0c0f11, screen: 0x1c2429, pot: 0xb4744d, leaf: 0x5f7f3e, wood: 0x5a3c2a, linen: 0xf3efe6 };
+    const zf = LEVELS[floor].z;
     const byMat = {};
-    for (const [type, m, ...a] of FURNITURE) {
+    for (const [type, m, ...a] of list) {
       if (type === 'box') {
         const [x0, x1, y0, y1, z0, z1] = a;
         (byMat[m] = byMat[m] || []).push(box(x0, x1, y0, y1, zf + z0, zf + z1));
@@ -515,13 +531,13 @@ function create(canvas) {
       }
     }
     for (const [m, geos] of Object.entries(byMat)) {
-      const metal = m === 'rail';
-      const mesh = new THREE.Mesh(merge(geos), std({ color: FM[m] !== undefined ? FM[m] : m, roughness: metal ? 0.3 : 0.75, metalness: metal ? 0.6 : 0 }));
+      const metal = m === 'rail' || m === 'steel';
+      const mesh = new THREE.Mesh(merge(geos), std({ color: FM[m] !== undefined ? FM[m] : m, roughness: FROUGH[m] ?? 0.75, metalness: metal ? 0.6 : 0 }));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       furn.add(mesh);
     }
-    tag(furn, 2);
+    tag(furn, floor);
   }
 
   // site: an unlit ground in the page colour that only catches the shadows, a lawn that fades into it,
@@ -587,12 +603,15 @@ function create(canvas) {
         const [sa, sb] = across(1, 5), [wa, wb] = across(0.6, 0.8);
         const sBox = s.along === 'y' ? [sa, sb, lo, hi] : [lo, hi, sa, sb];
         const wBox = s.along === 'y' ? [wa, wb, lo, hi] : [lo, hi, wa, wb];
+        // under the ceiling, or lower (`z`: under the kitchen wall cabinets); `wash`: how far down the wall it lights
+        const sTop = s.z !== undefined ? L.z + s.z : top - 12, wTop = s.z !== undefined ? L.z + s.z : top;
+        const col = s.cold ? LEDCOLD : LEDC;
         // the profile reads as a line of light even from far away: emissive outside the tone mapping
-        const stripMat = std({ color: 0x3a3530, roughness: 0.5, emissive: LEDC, emissiveIntensity: 0, toneMapped: false });
-        tag(new THREE.Mesh(box(...sBox, top - 16, top - 12), stripMat), r.f);
-        const washMat = new THREE.MeshBasicMaterial({ color: LEDC, map: washTex, transparent: true, opacity: 0,
+        const stripMat = std({ color: 0x3a3530, roughness: 0.5, emissive: col, emissiveIntensity: 0, toneMapped: false });
+        tag(new THREE.Mesh(box(...sBox, sTop - 4, sTop), stripMat), r.f);
+        const washMat = new THREE.MeshBasicMaterial({ color: col, map: washTex, transparent: true, opacity: 0,
           blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        const wash = new THREE.Mesh(box(...wBox, top - 95, top), washMat);
+        const wash = new THREE.Mesh(box(...wBox, wTop - (s.wash ?? 95), wTop), washMat);
         wash.renderOrder = 5; // after the walls, which can fade and so are drawn with the see-through things
         tag(wash, r.f);
         mats.strip.push(stripMat);
