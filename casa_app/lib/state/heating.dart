@@ -85,8 +85,18 @@ class HeatingNotifier extends Notifier<HeatingState> {
 
   Future<String?> useScenario(String id) => _run((api) => api.scenarioUse(id));
 
-  Future<String?> saveScenario(HeatingScenario s, {String? id}) =>
-      _run((api) => id == null ? api.scenarioAdd(s) : api.scenarioUpdate(id, s));
+  /// Salva uno scenario, nuovo ([id] null) o cambiato; con [activate] lo usa subito dopo.
+  Future<String?> saveScenario(HeatingScenario s, {String? id, bool activate = false}) async {
+    var target = id;
+    final error = await _run((api) async {
+      if (id != null) return api.scenarioUpdate(id, s);
+      final (h, created) = await api.scenarioAdd(s);
+      target = created;
+      return h;
+    });
+    if (error != null || !activate || target == null) return error;
+    return useScenario(target!);
+  }
 
   Future<String?> removeScenario(String id) => _run((api) => api.scenarioRemove(id));
 

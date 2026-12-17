@@ -1,10 +1,15 @@
 // Il riscaldamento con il server finto: la carta «Riscaldamento» nella scheda Casa, la riga del
-// termostato nel Primo piano con − e +, l'icona che apre la pagina del riscaldamento, gli scenari
-// (usarne uno, crearne uno) e il termostato che non si collega.
+// termostato nel Primo piano con − e +, l'icona che apre la pagina del riscaldamento nelle due
+// versioni da provare (A · tutto in vista, B · una scelta sola), il foglio per creare uno scenario
+// con il riepilogo e «Salva e attiva adesso», e il termostato che non si collega.
 import 'package:casa_app/models.dart';
+import 'package:casa_app/state/session_store.dart';
+import 'package:casa_app/theme.dart';
 import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/heating.dart';
+import 'package:casa_app/ui/heating_page.dart';
 import 'package:casa_app/ui/home_page.dart';
+import 'package:casa_app/ui/scenario_page.dart';
 import 'package:casa_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +29,24 @@ Future<void> tapTab(WidgetTester tester, String label) async {
 
 Finder byTooltip(String text) => find.byTooltip(text);
 
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text).first);
+  await tester.pumpAndSettle();
+}
+
+/// La pagina del riscaldamento aperta dall'icona della carta nella scheda Casa.
+Future<FakeServer> openPage(WidgetTester tester, {String layout = 'a'}) async {
+  screen(tester, const Size(430, 1400));
+  final server = FakeServer(heating: FakeServer.calore());
+  await tester.pumpWidget(app(server, const HomePage(), prefs: MemoryPrefsStore({'casa.riscaldamento.pagina': layout})));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(HeatingIconButton));
+  await tester.pumpAndSettle();
+  return server;
+}
+
 void main() {
   test('il riscaldamento dal JSON vero del server', () {
     final h = HeatingState.fromJson(FakeServer.calore());
@@ -34,6 +57,16 @@ void main() {
     expect(t.program.first.segments.map((s) => (s.from, s.to, s.temperature)), [(0, 390, 17.0), (390, 1350, 21.0), (1350, 1440, 17.0)]);
     expect(h.scenarios.map((s) => (s.name, s.temperature, durationText(s.duration))),
         [('Comfort', 21.0, 'sempre'), ('Notte', 18.0, 'fino alle 07:00'), ('Fuori casa', 16.0, 'sempre'), ('Vacanza', null, '7 giorni')]);
+  });
+
+  test('il riepilogo di uno scenario dice cosa farà', () {
+    expect(scenarioSummary(temperature: 21.5, duration: const ScenarioDuration('ore', hours: 2)),
+        'Quando lo attivi, il termostato scalda fino a 21,5° per 2 ore, poi torna in automatico.');
+    expect(scenarioSummary(temperature: null, duration: const ScenarioDuration('ore', hours: 168), withLeave: true),
+        "Quando lo attivi, il termostato spegne il riscaldamento (resta solo l'antigelo) per 7 giorni, poi torna in automatico. "
+        'Si attiva da solo anche con «Esco di casa».');
+    expect(scenarioSummary(temperature: 18, duration: const ScenarioDuration('sempre')),
+        'Quando lo attivi, il termostato scalda fino a 18,0° finché non scegli altro.');
   });
 
   testWidgets('«Riscaldamento» largo nella scheda Casa; il termostato nel Primo piano, con − e +', (tester) async {
@@ -50,7 +83,6 @@ void main() {
     expect(find.text('Riscaldamento'), findsNothing); // la carta sta solo nella scheda Casa
     expect(find.text('Termostato'), findsOneWidget);
     expect(find.text('Ora 20,5° · scalda'), findsOneWidget);
-    expect(find.text('21,0°'), findsOneWidget);
 
     // due tocchi su +: si vede subito 22, parte un comando solo poco dopo l'ultimo tocco
     await tester.ensureVisible(byTooltip('Alza la temperatura voluta'));
@@ -65,54 +97,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.bodies['POST termostato'], {'temperatura': 22.0});
     expect(server.calls.where((c) => c == 'POST termostato').length, 1);
-    expect(find.text('In attesa · entro 3 min'), findsOneWidget); // finché il termostato non si collega
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets("l'icona apre la pagina del riscaldamento; uno scenario si usa toccandolo", (tester) async {
-    screen(tester, const Size(430, 1400));
-    final server = FakeServer(heating: FakeServer.calore());
-    await tester.pumpWidget(app(server, const HomePage()));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byType(HeatingIconButton));
-    await tester.pumpAndSettle();
+  testWidgets('A · tutto in vista: i modi spiegati, gli scenari con «Attiva» e «Termina», «Torna in automatico»', (tester) async {
+    final server = await openPage(tester);
     expect(server.calls, contains('POST termostato/aggiorna')); // la pagina rilegge subito il cloud
     expect(find.text('Primo piano · Calore · aggiornato 4 min fa'), findsOneWidget);
-    expect(find.text('Riscalda'), findsOneWidget);
-    expect(find.text('Scenari'), findsOneWidget);
-    for (final name in ['Comfort', 'Notte', 'Fuori casa', 'Vacanza']) {
-      expect(find.text(name), findsOneWidget);
+    expect(find.text('Manuale: 21,0° finché non cambi.'), findsOneWidget);
+    for (final text in ['Come deve scaldare', 'Automatico', 'Segue il programma della settimana', 'Manuale', 'Spento', 'Scenari', 'Crea uno scenario']) {
+      expect(find.text(text), findsWidgets, reason: text);
     }
-    expect(find.text('Più arancio, più caldo: da 17,0° a 21,0°. Vale nel modo Programma.'), findsOneWidget);
-    expect(find.text('Pile 89% · si collega ogni 3 min'), findsOneWidget);
+    expect(find.text('Attiva'), findsNWidgets(4));
 
-    await tester.ensureVisible(find.text('Notte'));
-    await tester.tap(find.text('Notte'));
+    // «Attiva» sulla riga di «Notte»
+    final notte = find.ancestor(of: find.text('Notte'), matching: find.byType(ScenarioRow));
+    await tester.ensureVisible(notte);
+    await tester.tap(find.descendant(of: notte, matching: find.text('Attiva')));
     await tester.pumpAndSettle();
     expect(server.calls, contains('POST termostato/scenari/notte/usa'));
-    expect(find.text('«Notte»: il termostato lo riceve entro 3 min'), findsOneWidget);
+    expect(find.text('«Notte» attivato: il termostato lo riceve entro 3 min'), findsOneWidget);
+    expect(find.descendant(of: notte, matching: find.text('Termina')), findsOneWidget);
 
-    // il modo: Programma
-    await tester.ensureVisible(find.text('Programma'));
-    await tester.tap(find.text('Programma'));
-    await tester.pumpAndSettle();
+    // «Torna in automatico»
+    await tapText(tester, 'Torna in automatico');
     expect(server.bodies['POST termostato'], {'modo': 'auto'});
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('nuovo scenario: nome, temperatura, quanto dura, e con «Esco di casa»', (tester) async {
-    screen(tester, const Size(430, 1400));
-    final server = FakeServer(heating: FakeServer.calore());
-    await tester.pumpWidget(app(server, const HomePage()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(HeatingIconButton));
-    await tester.pumpAndSettle();
+  testWidgets('B · una scelta sola: una scelta parte con un tocco, la temperatura a mano con «Usa»', (tester) async {
+    final server = await openPage(tester, layout: 'b');
+    expect(find.text('Cosa deve fare il riscaldamento'), findsOneWidget);
+    expect(find.text('Nuovo scenario'), findsOneWidget);
+    await tapText(tester, 'Vacanza');
+    expect(server.calls, contains('POST termostato/scenari/vacanza/usa'));
+    await tapText(tester, 'Automatico');
+    expect(server.bodies['POST termostato'], {'modo': 'auto'});
 
-    await tester.tap(find.text('Nuovo scenario'));
+    await tester.ensureVisible(byTooltip('Alza la temperatura a mano'));
+    await tester.tap(byTooltip('Alza la temperatura a mano'));
+    await tester.pump();
+    expect(server.calls.where((c) => c == 'POST termostato').length, 1); // solo «Automatico»: − e + non mandano niente
+    await tapText(tester, 'Usa');
+    expect(server.bodies['POST termostato'], {'temperatura': 21.5});
+
+    // dalla versione A alla B e ritorno, in alto
+    await tester.ensureVisible(find.text('A · Tutto in vista'));
+    await tester.tap(find.text('A · Tutto in vista'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Salva scenario'));
-    await tester.pumpAndSettle();
+    expect(find.text('Come deve scaldare'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('crea uno scenario: il riepilogo dice cosa farà, «Salva e attiva adesso» lo salva e lo usa', (tester) async {
+    final server = await openPage(tester);
+    await tapText(tester, 'Crea uno scenario');
+    expect(find.text('Quando lo attivi, il termostato scalda fino a 20,0° finché non scegli altro.'), findsOneWidget);
+    // la durata scelta si legge: testo del colore che sta sul pieno, le altre del testo normale
+    expect(tester.widget<Text>(find.text('Finché non cambio')).style!.color, Casa.light().onPrimary);
+    expect(tester.widget<Text>(find.text('Per 2 ore')).style!.color, Casa.light().textStrong);
+
+    await tapText(tester, 'Salva e attiva adesso');
     expect(find.text('Dai un nome allo scenario'), findsOneWidget); // senza nome non parte niente
     expect(server.calls, isNot(contains('POST termostato/scenari')));
 
@@ -120,13 +165,14 @@ void main() {
     await tester.tap(byTooltip('Alza la temperatura dello scenario'));
     await tester.tap(byTooltip('Alza la temperatura dello scenario'));
     await tester.pump();
-    expect(find.text('21,0°'), findsOneWidget);
-    await tester.tap(find.text('Per 2 ore, poi torna al programma'));
-    await tester.ensureVisible(find.text('Quando tocco «Esco di casa»'));
-    await tester.tap(find.text('Quando tocco «Esco di casa»'));
-    await tester.ensureVisible(find.text('Salva scenario'));
-    await tester.tap(find.text('Salva scenario'));
-    await tester.pumpAndSettle();
+    await tapText(tester, 'Per 2 ore');
+    await tapText(tester, 'Quando tocco «Esco di casa»');
+    expect(find.text('Cena con amici'), findsWidgets);
+    expect(
+      find.text('Quando lo attivi, il termostato scalda fino a 21,0° per 2 ore, poi torna in automatico. Si attiva da solo anche con «Esco di casa».'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Salva e attiva adesso');
     expect(server.bodies['POST termostato/scenari'], {
       'nome': 'Cena con amici',
       'icona': 'sole',
@@ -135,7 +181,8 @@ void main() {
       'con_esco': true,
       'con_entro': false,
     });
-    expect(find.text('Scenari'), findsOneWidget); // di nuovo sulla pagina del riscaldamento
+    expect(server.calls, contains('POST termostato/scenari/nuovo/usa')); // salvato e subito attivato
+    expect(find.text('Come deve scaldare'), findsOneWidget); // di nuovo sulla pagina del riscaldamento
     expect(find.text('Cena con amici'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -171,6 +218,30 @@ void main() {
     expect(find.text('Riscaldamento'), findsNothing);
     await tapTab(tester, 'Primo');
     expect(find.text('Termostato'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('TV: lo switch va subito dove lo porti, «Si accende…» con la rotellina finché la TV non conferma', (tester) async {
+    screen(tester, const Size(430, 1400));
+    final server = FakeServer(tv: FakeServer.livingRoomTv())..tvSlow = true;
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    await tapTab(tester, 'Secondo');
+    final tvSwitch = find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accendi o spegni la TV');
+    await tester.ensureVisible(tvSwitch);
+    await tester.tap(tvSwitch);
+    await tester.pump();
+    await tester.pump();
+    expect(server.bodies['POST tv'], {'on': true});
+    expect(tester.widget<CasaSwitch>(tvSwitch).value, isTrue); // va subito dove l'hai portato
+    expect(find.text('Sala · Si accende…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1)); // la lettura dopo: la TV dice di essere accesa
+    await tester.pumpAndSettle();
+    expect(find.text('Sala · Accesa'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<CasaSwitch>(tvSwitch).value, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 }

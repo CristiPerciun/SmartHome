@@ -50,6 +50,21 @@ class TvNotifier extends Notifier<TvState> {
   void _stop() {
     _timer?.cancel();
     _timer = null;
+    _quick?.cancel();
+    _quick = null;
+  }
+
+  /// Mentre la TV si accende o si spegne, rilegge ogni secondo invece che ogni 4: così «Si accende…»
+  /// lascia il posto ad «Accesa» appena la TV lo dice.
+  Timer? _quick;
+
+  void _followPower() {
+    _quick?.cancel();
+    if (state.target == null || !ref.mounted) return;
+    _quick = Timer(const Duration(seconds: 1), () async {
+      await refresh();
+      _followPower();
+    });
   }
 
   Future<void> refresh() async {
@@ -69,14 +84,19 @@ class TvNotifier extends Notifier<TvState> {
     }
   }
 
-  /// Un comando alla TV: il messaggio d'errore, o null se è arrivato. Accesa e spenta si vedono subito.
+  /// Un comando alla TV: il messaggio d'errore, o null se è arrivato. Accesa e spenta: lo switch va
+  /// subito dove si è chiesto e lì resta, con «Si accende…», finché la TV non dice di esserci arrivata
+  /// (il server manda POWER uno alla volta e vale l'ultimo tocco); intanto lo stato si rilegge spesso.
   Future<String?> command(Map<String, dynamic> body) async {
     final before = state;
     _version++;
-    if (body['on'] case final bool on) state = state.copyWith(on: on);
+    if (body['on'] case final bool on) state = state.copyWith(target: on);
     try {
       final tv = await ref.read(apiProvider).tvCommand(body);
-      if (ref.mounted) state = tv;
+      if (ref.mounted) {
+        state = tv;
+        _followPower();
+      }
       return null;
     } on ApiException catch (e) {
       if (ref.mounted) state = before;

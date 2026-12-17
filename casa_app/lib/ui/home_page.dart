@@ -818,9 +818,9 @@ class TvRow extends ConsumerWidget {
         'Sala · ${tvStateText(tv)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: c.text(TextScale.xs, color: tv.paired && !tv.available ? c.danger.strong : c.caption),
+        style: c.text(TextScale.xs, color: tvAlert(tv) ? c.danger.strong : c.caption),
       ),
-      control: CasaSwitch(value: on, label: 'Accendi o spegni la TV', onChanged: tv.ready ? (v) => sendTv(context, ref, {'on': v}) : null),
+      control: const TvSwitch(),
       hint: 'Apre il telecomando',
       onTap: () => openTv(context),
     );

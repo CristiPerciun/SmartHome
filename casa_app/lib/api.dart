@@ -142,7 +142,11 @@ class CasaApi {
   /// Fa rileggere subito il termostato dal cloud.
   Future<HeatingState> heatingRefresh() async => HeatingState.fromJson(await _send('POST', 'termostato/aggiorna'));
 
-  Future<HeatingState> scenarioAdd(HeatingScenario s) async => HeatingState.fromJson(await _send('POST', 'termostato/scenari', s.toJson()));
+  /// Un nuovo scenario: lo stato, e l'id che il server gli ha dato.
+  Future<(HeatingState, String?)> scenarioAdd(HeatingScenario s) async {
+    final data = await _send('POST', 'termostato/scenari', s.toJson());
+    return (HeatingState.fromJson(data), data['creato'] as String?);
+  }
 
   Future<HeatingState> scenarioUpdate(String id, HeatingScenario s) async =>
       HeatingState.fromJson(await _send('PATCH', 'termostato/scenari/${Uri.encodeComponent(id)}', s.toJson()));

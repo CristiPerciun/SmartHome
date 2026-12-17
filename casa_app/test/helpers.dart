@@ -54,6 +54,10 @@ class FakeServer {
   /// Il server non risponde: 502 da nginx, come quando casa-server è spento.
   bool down;
 
+  /// Una TV che ci mette un po': dopo «accendi» il server risponde con la richiesta in corso
+  /// (target), e la TV risulta accesa solo alla lettura dopo.
+  bool tvSlow = false;
+
   /// Se non è null, i comandi alle uscite rispondono con questo errore.
   int? commandError;
 
@@ -78,10 +82,20 @@ class FakeServer {
     if (tv == null) return jsonResponse({'detail': 'Not Found'}, 404);
     switch (call) {
       case 'GET tv':
+        if (tv['target'] case final bool target) {
+          tv['on'] = target;
+          tv['target'] = null;
+        }
         return jsonResponse(tv);
       case 'POST tv':
         if (tv['paired'] != true) return jsonResponse({'detail': 'La TV va abbinata: Impostazioni → TV'}, 503);
-        if (body?['on'] case final bool on) tv['on'] = on;
+        if (body?['on'] case final bool on) {
+          if (tvSlow) {
+            tv['target'] = on;
+          } else {
+            tv['on'] = on;
+          }
+        }
         if (body?['app'] case final String app) {
           tv['on'] = true;
           tv['app'] = {'netflix': 'Netflix', 'youtube': 'YouTube'}[app];
@@ -123,7 +137,7 @@ class FakeServer {
         return jsonResponse(h);
       case 'POST termostato/scenari':
         scenari.add({'id': 'nuovo', ...?body});
-        return jsonResponse(h);
+        return jsonResponse({...h, 'creato': 'nuovo'});
     }
     final s = scenario(id);
     if (s == null) return jsonResponse({'detail': 'Scenario non trovato'}, 404);

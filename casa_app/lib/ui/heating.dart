@@ -116,7 +116,7 @@ class HeatingIconButton extends StatelessWidget {
   }
   if (t.stale) return ('Fermo ${since(t.lastUpdate, now)}', true);
   if (waiting || t.pending) return ('In attesa · entro ${t.updateMinutes ?? 15} min', false);
-  final what = t.heating ? 'scalda' : (t.off ? 'spento' : (t.mode == 'auto' ? 'programma' : 'in pausa'));
+  final what = t.heating ? 'scalda' : (t.off ? 'spento' : (t.mode == 'auto' ? 'automatico' : 'in pausa'));
   return ('Ora ${deg(t.temperature)} · $what', false);
 }
 
@@ -226,7 +226,7 @@ class HeatingTile extends ConsumerWidget {
     } else if (t.off) {
       line = 'Spento · antigelo ${deg(t.antifreeze)}';
     } else {
-      final name = h.activeScenario ?? (t.mode == 'auto' ? 'Programma' : 'Manuale');
+      final name = h.activeScenario ?? (t.mode == 'auto' ? 'Automatico' : 'Manuale');
       final until = t.until != null ? ' ${untilText(t.until!, now)}' : '';
       line = '$name · ${deg(t.setpoint)}$until';
     }

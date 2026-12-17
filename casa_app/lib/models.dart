@@ -177,6 +177,8 @@ class TvState {
     this.paired = true,
     this.available = false,
     this.on = false,
+    this.target,
+    this.powerError,
     this.app,
     this.volume,
     this.volumeMax,
@@ -191,6 +193,8 @@ class TvState {
       paired: json['paired'] != false,
       available: json['available'] == true,
       on: json['on'] == true,
+      target: json['target'] as bool?,
+      powerError: json['power_error'] as String?,
       app: json['app'] as String?,
       volume: (volume?['level'] as num?)?.toInt(),
       volumeMax: (volume?['max'] as num?)?.toInt(),
@@ -204,6 +208,16 @@ class TvState {
 
   final bool configured, paired, available, on, muted;
 
+  /// Accesa o spenta come è stata chiesta, finché la TV non dice di esserci arrivata; null: niente in
+  /// corso. [on] è sempre quello che dice la TV.
+  final bool? target;
+
+  /// L'ultimo cambio non riuscito («La TV non si è accesa: riprova tra poco»), per un minuto.
+  final String? powerError;
+
+  /// Come mostrarla adesso: dove sta andando, se sta cambiando, altrimenti com'è.
+  bool get shownOn => target ?? on;
+
   /// Il nome dell'app aperta, se la TV lo dice.
   final String? app;
   final int? volume, volumeMax;
@@ -212,11 +226,12 @@ class TvState {
   /// Si può comandare adesso.
   bool get ready => configured && paired && available;
 
-  TvState copyWith({bool? on}) => TvState(
+  TvState copyWith({bool? on, bool? target}) => TvState(
         configured: configured,
         paired: paired,
         available: available,
         on: on ?? this.on,
+        target: target ?? this.target,
         app: app,
         volume: volume,
         volumeMax: volumeMax,

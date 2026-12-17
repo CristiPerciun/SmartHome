@@ -17,12 +17,45 @@ Future<void> sendTv(BuildContext context, WidgetRef ref, Map<String, dynamic> bo
   if (context.mounted) showToast(context, message, error: true);
 }
 
-/// Com'è la TV, in poche parole: «Accesa · Netflix», «Spenta», «Da abbinare», «Non risponde».
+/// Com'è la TV, in poche parole: «Accesa · Netflix», «Spenta», «Si accende…», «Da abbinare», «Non risponde».
 String tvStateText(TvState tv) {
   if (!tv.paired) return 'Da abbinare';
   if (!tv.available) return 'Non risponde';
+  if (tv.target == true && !tv.on) return 'Si accende…';
+  if (tv.target == false && tv.on) return 'Si spegne…';
+  if (tv.powerError case final error?) return error;
   if (!tv.on) return 'Spenta';
   return tv.app == null ? 'Accesa' : 'Accesa · ${tv.app}';
+}
+
+/// Lo stato da mostrare in rosso: la TV non risponde, o non ha fatto quello che si è chiesto.
+bool tvAlert(TvState tv) => (tv.paired && !tv.available) || (tv.target == null && tv.powerError != null);
+
+/// L'interruttore della TV: va subito dove lo si porta e, finché la TV non conferma, ha accanto la
+/// rotellina. Si può toccare anche intanto: il server tiene buono l'ultimo tocco.
+class TvSwitch extends ConsumerWidget {
+  const TvSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = Casa.of(context);
+    final tv = ref.watch(tvProvider);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (tv.ready && tv.target != null)
+          Semantics(
+            label: tv.target! ? 'La TV si sta accendendo' : 'La TV si sta spegnendo',
+            child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: c.textMuted)),
+          ),
+        CasaSwitch(
+          value: tv.ready && tv.shownOn,
+          label: 'Accendi o spegni la TV',
+          onChanged: tv.ready ? (v) => sendTv(context, ref, {'on': v}) : null,
+        ),
+      ],
+    );
+  }
 }
 
 class TvPage extends ConsumerWidget {
@@ -52,11 +85,11 @@ class TvPage extends ConsumerWidget {
                     children: [
                       Text('TV', style: c.display(TextScale.xl)),
                       const SizedBox(height: 2),
-                      Text('Sala · ${tvStateText(tv)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, color: c.caption)),
+                      Text('Sala · ${tvStateText(tv)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, color: tvAlert(tv) ? c.danger.strong : c.caption)),
                     ],
                   ),
                 ),
-                CasaSwitch(value: tv.on, label: 'Accendi o spegni la TV', onChanged: ready ? (v) => send({'on': v}) : null),
+                const TvSwitch(),
               ],
             ),
             const SizedBox(height: 24),
