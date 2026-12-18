@@ -338,6 +338,17 @@ void main() {
     await tester.tap(find.byTooltip('OK'));
     await tester.pumpAndSettle();
     expect(server.bodies['POST tv'], {'tasto': 'ok'});
+
+    // una freccia tenuta premuta: la TV la ripete finché non la si lascia
+    final before = server.calls.length;
+    final finger = await tester.startGesture(tester.getCenter(find.byTooltip('Destra')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'tieni': 'destra'});
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST tv'], {'lascia': true});
+    expect(server.calls.length, before + 2); // e nessun tocco in più al rilascio
     await tapText(tester, 'Netflix');
     expect(server.bodies['POST tv'], {'app': 'netflix'});
     expect(find.text('Sala · Accesa · Netflix'), findsOneWidget);
@@ -367,13 +378,13 @@ void main() {
     expect(server.bodies['POST tv'], {'testo': 'cinema'});
     await tester.enterText(field, 'cine'); // cancellate due lettere
     await tester.pumpAndSettle();
-    expect(server.bodies['POST tv'], {'cancella': 2});
+    expect(server.bodies['POST tv'], {'togli': 'ma'}); // il testo, non quante lettere: il server sa cosa era arrivato
     await tester.enterText(field, 'cinefilo');
     await tester.pumpAndSettle();
     expect(server.bodies['POST tv'], {'testo': 'filo'});
     await tester.enterText(field, 'cinema it'); // cambiata in mezzo: cancella fino lì e riscrive
     await tester.pumpAndSettle();
-    expect(server.bodies['POST tv'], {'cancella': 4, 'testo': 'ma it'});
+    expect(server.bodies['POST tv'], {'togli': 'filo', 'testo': 'ma it'});
 
     // l'invio della tastiera del telefono
     await tester.testTextInput.receiveAction(TextInputAction.go);

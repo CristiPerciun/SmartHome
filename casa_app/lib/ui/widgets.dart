@@ -111,6 +111,8 @@ class CasaIconButton extends StatelessWidget {
     this.size = 44,
     this.iconSize = 20,
     this.active = false,
+    this.onHold,
+    this.onHoldEnd,
   });
 
   final IconData icon;
@@ -118,6 +120,10 @@ class CasaIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool outline;
   final double size, iconSize;
+
+  /// Tenuto premuto, dopo mezzo secondo: [onHold]; poi, quando lo si lascia o il tocco si interrompe,
+  /// [onHoldEnd]. Il tocco breve resta [onPressed].
+  final VoidCallback? onHold, onHoldEnd;
 
   /// Evidenziato: per esempio la freccia della tapparella che si sta muovendo.
   final bool active;
@@ -137,11 +143,17 @@ class CasaIconButton extends StatelessWidget {
             side: outline ? BorderSide(color: c.borderStrong) : BorderSide.none,
           ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onPressed,
-            hoverColor: c.hover,
-            highlightColor: c.press,
-            child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: active ? c.textStrong : c.textBody)),
+          child: Listener(
+            // un tocco lungo interrotto (una chiamata, l'app che va in secondo piano) non ha onLongPressUp
+            onPointerCancel: onHoldEnd == null ? null : (_) => onHoldEnd!(),
+            child: InkWell(
+              onTap: onPressed,
+              onLongPress: enabled ? onHold : null,
+              onLongPressUp: enabled ? onHoldEnd : null,
+              hoverColor: c.hover,
+              highlightColor: c.press,
+              child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: active ? c.textStrong : c.textBody)),
+            ),
           ),
         ),
       ),

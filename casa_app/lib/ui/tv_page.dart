@@ -123,7 +123,7 @@ class TvPage extends ConsumerWidget {
             const SizedBox(height: 28),
             const SectionTitle('Telecomando'),
             const SizedBox(height: 12),
-            _Pad(enabled: ready, onKey: (k) => send({'tasto': k})),
+            _Pad(enabled: ready),
             const SizedBox(height: 28),
             const SectionTitle('Tastiera'),
             const SizedBox(height: 4),
@@ -154,40 +154,88 @@ class TvPage extends ConsumerWidget {
   }
 }
 
-/// Le frecce con «OK» in mezzo, poi Indietro, Home e Play.
-class _Pad extends StatelessWidget {
-  const _Pad({required this.enabled, required this.onKey});
+/// Le frecce con «OK» in mezzo, poi Indietro, Home e Play. Un tocco preme il tasto una volta. Le frecce
+/// e «OK» si possono anche tenere premuti: la TV ripete il tasto finché non lo si lascia, come col
+/// telecomando, ed è così che corre il puntatore del browser.
+class _Pad extends ConsumerStatefulWidget {
+  const _Pad({required this.enabled});
 
   final bool enabled;
-  final ValueChanged<String> onKey;
+
+  @override
+  ConsumerState<_Pad> createState() => _PadState();
+}
+
+class _PadState extends ConsumerState<_Pad> {
+  late final TvNotifier _tv;
+
+  /// Il tasto tenuto premuto adesso.
+  String? _held;
+
+  /// I comandi partono uno dopo l'altro: il rilascio non deve arrivare alla TV prima della pressione.
+  Future<void> _queue = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    _tv = ref.read(tvProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    // via dalla pagina con il dito ancora sopra: la TV non deve continuare a ripetere il tasto
+    if (_held != null) _queue = _queue.then((_) => _tv.command({'lascia': true}));
+    super.dispose();
+  }
+
+  void _send(Map<String, dynamic> body) {
+    _queue = _queue.then((_) async {
+      final error = await _tv.command(body);
+      if (error != null && mounted) showToast(context, error, error: true);
+    });
+  }
+
+  void _hold(String key) {
+    _held = key;
+    _send({'tieni': key});
+  }
+
+  void _release() {
+    if (_held == null) return;
+    _held = null;
+    _send({'lascia': true});
+  }
 
   @override
   Widget build(BuildContext context) {
-    Widget key(IconData icon, String tooltip, String name) => CasaIconButton(
+    final enabled = widget.enabled;
+    Widget key(IconData icon, String tooltip, String name, {bool hold = false}) => CasaIconButton(
           icon: icon,
           tooltip: tooltip,
           outline: true,
           size: 52,
           iconSize: 24,
-          onPressed: enabled ? () => onKey(name) : null,
+          onPressed: enabled ? () => _send({'tasto': name}) : null,
+          onHold: enabled && hold ? () => _hold(name) : null,
+          onHoldEnd: hold ? _release : null,
         );
     const gap = SizedBox.square(dimension: 8);
     return Column(
       children: [
-        key(Icons.keyboard_arrow_up_rounded, 'Su', 'su'),
+        key(Icons.keyboard_arrow_up_rounded, 'Su', 'su', hold: true),
         gap,
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            key(Icons.keyboard_arrow_left_rounded, 'Sinistra', 'sinistra'),
+            key(Icons.keyboard_arrow_left_rounded, 'Sinistra', 'sinistra', hold: true),
             gap,
-            key(Icons.circle_outlined, 'OK', 'ok'),
+            key(Icons.circle_outlined, 'OK', 'ok', hold: true),
             gap,
-            key(Icons.keyboard_arrow_right_rounded, 'Destra', 'destra'),
+            key(Icons.keyboard_arrow_right_rounded, 'Destra', 'destra', hold: true),
           ],
         ),
         gap,
-        key(Icons.keyboard_arrow_down_rounded, 'Giù', 'giu'),
+        key(Icons.keyboard_arrow_down_rounded, 'Giù', 'giu', hold: true),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -220,7 +268,8 @@ class _Keyboard extends ConsumerStatefulWidget {
 class _KeyboardState extends ConsumerState<_Keyboard> {
   final _field = TextEditingController();
 
-  /// Il testo che il campo della TV ha ricevuto da qui.
+  /// Il testo scritto da qui nel campo della TV (i caratteri senza un tasto sulla TV non ci sono, ma il
+  /// server lo sa: per toglierli gli si manda il testo, non quante lettere).
   String _sent = '';
   Future<void>? _sending;
 
@@ -246,7 +295,7 @@ class _KeyboardState extends ConsumerState<_Keyboard> {
         same++;
       }
       final body = <String, dynamic>{
-        if (_sent.length > same) 'cancella': _sent.length - same,
+        if (_sent.length > same) 'togli': _sent.substring(same),
         if (target.length > same) 'testo': target.substring(same),
       };
       final error = await ref.read(tvProvider.notifier).command(body);
