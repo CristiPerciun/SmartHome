@@ -68,3 +68,37 @@ class ArrivalNotifier extends Notifier<List<String>> {
 }
 
 final arrivalProvider = NotifierProvider<ArrivalNotifier, List<String>>(ArrivalNotifier.new);
+
+/// La velocità del puntatore della TV sul touchpad: quanti punti di dito fanno una freccia. Meno punti,
+/// più frecce per lo stesso gesto, e il puntatore corre di più.
+enum PointerSpeed {
+  slow('lenta', 'Lenta', 18),
+  medium('media', 'Media', 12),
+  fast('veloce', 'Veloce', 7);
+
+  const PointerSpeed(this.word, this.label, this.step);
+
+  /// Come resta scritta nelle preferenze.
+  final String word;
+  final String label;
+
+  /// I punti di dito per una freccia.
+  final double step;
+}
+
+class PointerSpeedNotifier extends Notifier<PointerSpeed> {
+  static const key = 'casa.tv.velocita';
+
+  @override
+  PointerSpeed build() {
+    final word = ref.watch(prefsStoreProvider).read(key);
+    return PointerSpeed.values.firstWhere((s) => s.word == word, orElse: () => PointerSpeed.medium);
+  }
+
+  void choose(PointerSpeed speed) {
+    ref.read(prefsStoreProvider).write(key, speed.word);
+    state = speed;
+  }
+}
+
+final pointerSpeedProvider = NotifierProvider<PointerSpeedNotifier, PointerSpeed>(PointerSpeedNotifier.new);

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models.dart';
 import '../state/tv.dart';
 import '../theme.dart';
+import 'tv_pointer_page.dart';
 import 'widgets.dart';
 
 void openTv(BuildContext context) => Navigator.of(context).push(riseRoute<void>((_) => const TvPage()));
@@ -124,16 +125,24 @@ class TvPage extends ConsumerWidget {
             const SectionTitle('Telecomando'),
             const SizedBox(height: 12),
             _Pad(enabled: ready),
+            const SizedBox(height: 16),
+            Center(
+              child: CasaButton(
+                label: 'Touchpad per il puntatore',
+                icon: Icons.mouse_outlined,
+                onPressed: ready ? () => openTvPointer(context) : null,
+              ),
+            ),
             const SizedBox(height: 28),
             const SectionTitle('Tastiera'),
             const SizedBox(height: 4),
             Text(
               'Apri sulla TV il campo dove scrivere, come la barra del browser o una ricerca, poi scrivi qui: '
-              'le lettere compaiono sulla TV mentre scrivi.',
+              'le lettere compaiono sulla TV mentre scrivi. $tvKeyboardLimits',
               style: c.text(TextScale.sm, leading: 1.4, color: c.caption),
             ),
             const SizedBox(height: 8),
-            _Keyboard(key: const ValueKey('tastiera'), enabled: ready),
+            TvKeyboard(key: const ValueKey('tastiera'), enabled: ready),
             if (tv.apps.isNotEmpty) ...[
               const SizedBox(height: 28),
               const SectionTitle('App'),
@@ -252,20 +261,26 @@ class _PadState extends ConsumerState<_Pad> {
   }
 }
 
+/// Quello che la tastiera non può mandare: il telecomando scrive come una tastiera senza Maiusc.
+const tvKeyboardLimits = 'Arrivano minuscole e senza accenti; : ? ! & _ non arrivano.';
+
 /// La tastiera: quello che si scrive qui va nel campo attivo della TV mentre lo si scrive, e quello
 /// che si cancella si cancella anche lì. Un comando alla volta: le lettere scritte mentre uno è in
 /// viaggio partono insieme subito dopo. «Invio» lo manda alla TV, «Svuota» pulisce solo qui (per
-/// esempio quando sulla TV si passa a un altro campo).
-class _Keyboard extends ConsumerStatefulWidget {
-  const _Keyboard({super.key, required this.enabled});
+/// esempio quando sulla TV si passa a un altro campo). Nel foglio del touchpad ([inSheet]) i pulsanti
+/// sono più grandi, «Invio» è il principale e, arrivato, chiama [onEntered].
+class TvKeyboard extends ConsumerStatefulWidget {
+  const TvKeyboard({super.key, required this.enabled, this.inSheet = false, this.onEntered});
 
   final bool enabled;
+  final bool inSheet;
+  final VoidCallback? onEntered;
 
   @override
-  ConsumerState<_Keyboard> createState() => _KeyboardState();
+  ConsumerState<TvKeyboard> createState() => _KeyboardState();
 }
 
-class _KeyboardState extends ConsumerState<_Keyboard> {
+class _KeyboardState extends ConsumerState<TvKeyboard> {
   final _field = TextEditingController();
 
   /// Il testo scritto da qui nel campo della TV (i caratteri senza un tasto sulla TV non ci sono, ma il
@@ -324,6 +339,7 @@ class _KeyboardState extends ConsumerState<_Keyboard> {
       return;
     }
     _clearHere();
+    widget.onEntered?.call();
   }
 
   @override
@@ -335,6 +351,7 @@ class _KeyboardState extends ConsumerState<_Keyboard> {
         TextField(
           controller: _field,
           enabled: widget.enabled,
+          autofocus: widget.inSheet,
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.go,
@@ -346,9 +363,21 @@ class _KeyboardState extends ConsumerState<_Keyboard> {
         const SizedBox(height: 8),
         Row(
           children: [
-            CasaButton(label: 'Invio', icon: Icons.keyboard_return_rounded, onPressed: widget.enabled ? _enter : null),
+            CasaButton(
+              label: 'Invio',
+              icon: Icons.keyboard_return_rounded,
+              kind: widget.inSheet ? ButtonKind.primary : ButtonKind.secondary,
+              size: widget.inSheet ? ButtonSize.lg : ButtonSize.md,
+              onPressed: widget.enabled ? _enter : null,
+            ),
             const SizedBox(width: 8),
-            CasaButton(label: 'Svuota', kind: ButtonKind.ghost, tooltip: 'Svuota il campo qui, senza cancellare sulla TV', onPressed: _clearHere),
+            CasaButton(
+              label: 'Svuota',
+              kind: ButtonKind.ghost,
+              size: widget.inSheet ? ButtonSize.lg : ButtonSize.md,
+              tooltip: 'Svuota il campo qui, senza cancellare sulla TV',
+              onPressed: _clearHere,
+            ),
           ],
         ),
       ],

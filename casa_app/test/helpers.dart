@@ -81,6 +81,9 @@ class FakeServer {
   /// Il corpo JSON dell'ultima richiesta per «METODO percorso».
   final bodies = <String, Object?>{};
 
+  /// I comandi mandati alla TV, nell'ordine.
+  final tvCommands = <Object?>[];
+
   CasaApi api() => CasaApi(
         base: Uri.parse('https://casa.test/casa/api/'),
         token: () async => 'token-di-prova',
@@ -100,6 +103,7 @@ class FakeServer {
         return jsonResponse(tv);
       case 'POST tv':
         if (tv['paired'] != true) return jsonResponse({'detail': 'La TV va abbinata: Impostazioni → TV'}, 503);
+        tvCommands.add(body);
         if (body?['on'] case final bool on) {
           if (tvSlow) {
             tv['target'] = on;
