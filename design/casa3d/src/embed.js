@@ -6,7 +6,8 @@
 //   data-dark    true for the evening look          data-bg / data-ground / data-accent  CSS colours
 //   data-labels  false hides the room names         data-controls false: no orbit
 //   data-zoom    false: no zoom; pinch: zoom only with two fingers on touch screens (the wheel keeps scrolling the page)
-//   data-rooms   rooms that may light up, prepared at once: "soggiorno,cucina"
+//   data-rooms   rooms that may light up, prepared at once: "soggiorno,cucina". The Christmas tree is one of them,
+//                "albero": it stands in the living room while it is listed, and data-view="room" data-room="albero" goes there
 //   data-fit     camera distance factor (1 = as on the model page, below 1 = closer)
 //   data-inset   CSS pixels at the bottom of the canvas that the page covers with its own content: the house is framed
 //                in the part above, and the picture ends there with the faded edge. A change moves with the camera,
@@ -22,7 +23,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE, KITCHEN, LED } from './data.js';
+import { LEVELS, WALLS, EXT, SLABS, CORNER, STAIRS, OUT_STAIR, PARETE, ROOMS, FURNITURE, KITCHEN, TREE, LED } from './data.js';
+import { christmasTree, TREE_LAMP } from './tree.js';
 import PARETE_DATA from './parete.json';
 
 const CX = 251.5, CY = 491;
@@ -35,17 +37,19 @@ const COL = {
 const FLOOR = {
   wood: [0xffffff, 'oak', 1.6, 0.62], tile: [0xdce4e6, 'tiles', 0.8, 0.35], kitchen: [0xece5d9, 'tiles', 1.2, 0.4],
   out: [0xd9a487, 'tiles', 1.6, 0.85], raw: [0xc9c5bd, 'plaster', 2, 0.95],
-  // living room: polished red-brown terrazzo; kitchen: dark wood-effect planks (photos of 17/12/2026)
-  granite: [0xffffff, 'granite', 1.2, 0.22], planks: [0x63544b, 'oak', 1.6, 0.5],
+  // living room: polished red and black granite, the stone of its stair too; kitchen: dark wood-effect planks (photos of
+  // 17 and 26/12/2026)
+  granite: [0xffffff, 'granite', 0.6, 0.22], planks: [0x63544b, 'oak', 1.6, 0.5],
 };
 const LEDCOLD = new THREE.Color(0xdfe9ff); // cool white, under the kitchen wall cabinets
 const LAMPC = new THREE.Color(0xffb35c);
 const LEDC = new THREE.Color(0xffd29a); // warm white LED strips
 const GLOWC = new THREE.Color(0xf6c56c);
+const STONEC = new THREE.Color(0xffeede); // on the granite: a whiter light, that keeps the colour of the stone
 const GLASSC = new THREE.Color(COL.glass);
 const THEMES = {
-  light: { bg: '#f6f4f0', sky: 0xdfe8f2, earth: 0xb8aa92, hemi: 0.3, sunCol: 0xfff1dc, sun: 3.2, shadow: 0.22, ink: '#1b1d20', lamp: 2.6, emis: 0.1, glow: 0.9, env: 0.3, exp: 1, led: 1.6, wash: 0.75 },
-  dark: { bg: '#131517', sky: 0x8ea2c2, earth: 0x24252b, hemi: 0.18, sunCol: 0xb9c8ff, sun: 0.28, shadow: 0.3, ink: '#ecebe7', lamp: 4.6, emis: 0.3, glow: 1.6, env: 0.05, exp: 1, led: 2.2, wash: 1 },
+  light: { bg: '#f6f4f0', sky: 0xdfe8f2, earth: 0xb8aa92, hemi: 0.3, sunCol: 0xfff1dc, sun: 3.2, shadow: 0.22, ink: '#1b1d20', lamp: 2.6, emis: 0.1, stone: 0.12, glow: 0.9, env: 0.3, exp: 1, led: 1.6, wash: 0.75 },
+  dark: { bg: '#131517', sky: 0x8ea2c2, earth: 0x24252b, hemi: 0.18, sunCol: 0xb9c8ff, sun: 0.28, shadow: 0.3, ink: '#ecebe7', lamp: 4.6, emis: 0.3, stone: 0.44, glow: 1.6, env: 0.05, exp: 1, led: 2.2, wash: 1 },
 };
 
 // ---------------------------------------------------------------- surfaces, drawn once per page and tiled in metres
@@ -106,15 +110,23 @@ const PATS = {
     grain(g, S, rand, 900, 200, 255, 2);
   }),
   // terrazzo (graniglia): stone chips from dark red to almost white on a red-brown ground
-  granite: () => pattern('granite', 512, (g, S, rand) => {
-    g.fillStyle = '#7c4b3d';
-    g.fillRect(0, 0, S, S);
-    const chips = ['#4e2a21', '#965f4b', '#b98a74', '#2f1d19', '#d6b7a4', '#6b3f33', '#a06a53'];
-    for (let i = 0; i < 26000; i++) {
-      const s = 1 + rand() * 2.4;
-      g.fillStyle = chips[Math.floor(rand() * chips.length)];
-      g.fillRect(rand() * S, rand() * S, s, s * (0.6 + rand() * 0.8));
+  // the granite of the living room: floor and first-floor stair are the same stone (photo of 26/12/2026), salmon and
+  // black grains about a centimetre wide
+  granite: () => pattern('granite', 256, (g, S, rand) => {
+    // written pixel by pixel (0xAABBGGRR): thousands of small shapes take ten times as long to draw. The & makes the
+    // grains go on from one edge to the other, so the tiles meet
+    const im = g.createImageData(S, S), px = new Uint32Array(im.data.buffer), m = S - 1;
+    const grains = [0xff5b70b0, 0xff4e62a4, 0xff7085bd, 0xff1e1b24, 0xff24222e, 0xff19171e, 0xff292a3b, 0xff3c4a7d];
+    px.fill(0xff3f5086);
+    for (let i = 0; i < 3000; i++) {
+      const x = Math.floor(rand() * S), y = Math.floor(rand() * S), r = 1.7 + rand() * 2.8, flat = 0.45 + rand() * 0.45, a = rand() * Math.PI;
+      const cos = Math.cos(a), sin = Math.sin(a), col = grains[Math.floor(rand() * grains.length)], R = Math.ceil(r);
+      for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) {
+        const p = u * cos + v * sin, q = (v * cos - u * sin) / flat;
+        if (p * p + q * q <= r * r) px[((y + v) & m) * S + ((x + u) & m)] = col;
+      }
     }
+    g.putImageData(im, 0, 0);
   }),
   grass: () => pattern('grass', 512, (g, S, rand) => {
     g.fillStyle = '#5f7a45';
@@ -135,6 +147,31 @@ const PATS = {
     g.fillRect(0, 0, S, S);
   }),
 };
+// the smaller copies of a grainy pattern (mipmaps), each a little closer to its mean colour: from near one sees the grains,
+// from afar they melt together instead of flickering while the house moves
+const MIPS = {};
+function softMips(name, c) {
+  if (MIPS[name]) return MIPS[name];
+  const lin = Float32Array.from({ length: 256 }, (_, v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4)), srgb = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  let s = c.width;
+  const first = c.getContext('2d').getImageData(0, 0, s, s), out = [first], mean = [0, 0, 0];
+  let now = new Float32Array(s * s * 3);
+  for (let i = 0; i < s * s; i++) for (let k = 0; k < 3; k++) mean[k] += (now[i * 3 + k] = lin[first.data[i * 4 + k]]) / (s * s);
+  while (s > 1) {
+    const h = s / 2, next = new Float32Array(h * h * 3), im = new ImageData(h, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) for (let k = 0; k < 3; k++) {
+      const a = (y * 2 * s + x * 2) * 3 + k, i = y * h + x;
+      const v = (now[a] + now[a + 3] + now[a + s * 3] + now[a + s * 3 + 3]) / 4;
+      next[i * 3 + k] = v + (mean[k] - v) * 0.34;
+      im.data[i * 4 + k] = srgb(next[i * 3 + k]);
+      im.data[i * 4 + 3] = 255;
+    }
+    out.push(im);
+    now = next;
+    s = h;
+  }
+  return (MIPS[name] = out);
+}
 // a room's floor darkens towards its walls, as daylight does in a real room (ambient occlusion, drawn once)
 function floorShade(r) {
   return pattern('shade-' + r.id, 128, (g, S) => {
@@ -155,9 +192,13 @@ function floorShade(r) {
 }
 const GAP = 7;
 // lamps of the rooms the model does not draw as a floor (ids of casa-server)
-const SPOTS = { scala: { x: 443, y: 905, z: 470, f: 1 }, giardino: { x: 251, y: 1420, z: 420, f: -1 } };
+const SPOTS = { scala: { x: 443, y: 905, z: 470, f: 1 }, giardino: { x: 251, y: 1420, z: 420, f: -1 }, [TREE.id]: { x: TREE.x - 6, y: TREE.y - 4, z: LEVELS[TREE.f].z + 122, f: TREE.f, reach: 4, share: 0.52, color: TREE_LAMP } };
+// things in the house the camera can go to, like a room but from their own side
+const PLACES = { [TREE.id]: { f: TREE.f, bb: { ...TREE.near, h: TREE.h }, az: TREE.az } };
+// a light that is not a room's still shows, fainter, in the windows of the room it stands in
+const SEEN_IN = { [TREE.id]: ['soggiorno', 0.45] };
 const ATTRS = ['data-view', 'data-floor', 'data-room', 'data-select', 'data-lit', 'data-dark', 'data-bg', 'data-ground',
-  'data-accent', 'data-labels', 'data-controls', 'data-zoom', 'data-fit', 'data-inset'];
+  'data-accent', 'data-labels', 'data-controls', 'data-zoom', 'data-fit', 'data-inset', 'data-rooms'];
 
 // ---------------------------------------------------------------- geometry helpers (as on the model page)
 function paint(g, side, top = side, cutY = null) {
@@ -319,6 +360,7 @@ function create(canvas) {
     t.repeat.set(1 / metres, 1 / metres);
     t.anisotropy = aniso;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    if (name === 'granite') { t.mipmaps = softMips(name, PATS[name]()); t.generateMipmaps = false; }
     return (surfs[key] = t);
   };
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
@@ -438,27 +480,79 @@ function create(canvas) {
     tag(mesh, s.lvl);
   }
 
+  // a lamp mirrored in a polished stone is a point, and would show there as a ball of light: only its sheen is kept
+  const sheen = (mat, toned = false) => {
+    mat.customProgramCacheKey = () => `sheen${toned}`;
+    mat.onBeforeCompile = (s) => {
+      // what it gives off by itself follows its tone, as what it reflects does: the shade under a step stays there
+      if (toned) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular /= 1.0 + max( reflectedLight.directSpecular.r, max( reflectedLight.directSpecular.g, reflectedLight.directSpecular.b ) ) / 0.05;');
+    };
+    return mat;
+  };
+
   // inner stairs: bottom run, three winders round the corner (piè d'oca), straight flight
   const stairMat = std({ vertexColors: true, map: surf('plaster', 1.2), roughness: 0.75 });
+  const stepMat = sheen(std({ vertexColors: true, map: surf('granite', 0.6), roughness: 0.22, emissiveMap: surf('granite', 0.6), emissive: 0x000000 }), true);
+  // a step in stone: a slab that sticks out over the riser below it, and the riser. `edge` is the front of the step
+  // (its two ends in plan), `side` how far the slab sticks out of the open side of the bottom run. The polished edge of
+  // the slab catches the light and the riser stays in its shade: without them the steps run into one another
+  const SLAB_T = 3.4, NOSE = 3, RISER_T = 0.6, EDGE = 1.3;
+  const tone = (g, v) => g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(v), 3));
+  function stoneStep(out, poly, edge, z0, z1, side = 0) {
+    const [[ax, ay], [bx, by]] = edge, L = Math.hypot(bx - ax, by - ay);
+    const mx = poly.reduce((n, p) => n + p[0], 0) / poly.length, my = poly.reduce((n, p) => n + p[1], 0) / poly.length;
+    let nx = (by - ay) / L, ny = -(bx - ax) / L;
+    if ((mx - ax) * nx + (my - ay) * ny > 0) { nx = -nx; ny = -ny; }
+    const strip = (d0, d1) => [[ax + nx * d0, ay + ny * d0], [bx + nx * d0, by + ny * d0], [bx + nx * d1, by + ny * d1], [ax + nx * d1, ay + ny * d1]];
+    const add = (v, ...geos) => { for (const g of geos) out.push(tone(g, v)); };
+    if (side) {
+      const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      add(1, box(x0 - NOSE, x1, y0 - side, y1, z1 - SLAB_T, z1));
+      add(0.66, box(x0 - RISER_T, x0, y0 - side * 0.6, y1, z0, z1 - SLAB_T));
+      add(2, box(x0 - NOSE - 0.2, x0 - NOSE + EDGE, y0 - side - 0.2, y1, z1 - 0.7, z1 + 0.2), box(x0 - NOSE, x1, y0 - side - 0.2, y0 - side + EDGE * 0.6, z1 - 0.7, z1 + 0.2));
+    } else {
+      add(1, prism(poly, z1 - SLAB_T, z1), prism(strip(0, NOSE), z1 - SLAB_T, z1));
+      add(0.66, prism(strip(0, RISER_T), z0, z1 - SLAB_T));
+      add(2, prism(strip(NOSE - EDGE, NOSE + 0.2), z1 - 0.7, z1 + 0.2));
+    }
+  }
   for (const s of STAIRS) {
     const r = s.rise / s.risers;
     const top = (k) => s.z + k * r;
     const low = (k, solidDown) => (solidDown ? s.z : Math.max(s.z, top(k) - r - 14));
-    const geos = [];
+    const geos = [], stones = [];
+    // under a stone slab the body of the step stops lower
+    const cut = s.stone ? SLAB_T : 0;
+    const stone = (poly, edge, side) => { if (s.stone) stoneStep(stones, poly, edge, top(k - 1), top(k), side); };
+    const rect = (x0, x1, y0, y1) => [[x0, y0], [x0, y1], [x1, y1], [x1, y0]];
     let k = 0;
     const [rx0, rx1, rk] = s.run, gw = (rx1 - rx0) / rk;
-    for (let i = 0; i < rk; i++) { k++; geos.push(box(rx0 + i * gw, rx0 + (i + 1) * gw, CORNER.y0, CORNER.y1, low(k, true), top(k))); }
+    for (let i = 0; i < rk; i++) {
+      const x0 = rx0 + i * gw, x1 = x0 + gw;
+      k++; geos.push(box(x0, x1, CORNER.y0, CORNER.y1, low(k, true), top(k) - cut));
+      stone(rect(x0, x1, CORNER.y0, CORNER.y1), [[x0, CORNER.y0], [x0, CORNER.y1]], 1.5);
+    }
     const c = CORNER, w = c.x1 - c.x0;
     const P0 = [c.x0, c.y0], A = [c.x0 + w * Math.tan(Math.PI / 6), c.y1], B = [c.x1, c.y0 + w / Math.tan(Math.PI / 3)];
-    for (const poly of [[P0, [c.x0, c.y1], A], [P0, A, [c.x1, c.y1], B], [P0, B, [c.x1, c.y0]]]) {
-      k++; geos.push(prism(poly, low(k, s.lvl === 0), top(k)));
+    for (const [poly, front] of [[[P0, [c.x0, c.y1], A], [c.x0, c.y1]], [[P0, A, [c.x1, c.y1], B], A], [[P0, B, [c.x1, c.y0]], B]]) {
+      k++; geos.push(prism(poly, low(k, s.lvl === 0), top(k) - cut));
+      stone(poly, [P0, front]);
     }
     const [ny0, ny1, nk] = s.north, gn = (ny0 - ny1) / nk;
-    for (let i = 0; i < nk; i++) { k++; geos.push(box(c.x0, c.x1, ny0 - (i + 1) * gn, ny0 - i * gn, low(k, false), top(k))); }
-    const mesh = new THREE.Mesh(merge(geos.map((g) => paint(g, COL.stairSide, COL.tread))), stairMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    tag(mesh, s.lvl);
+    for (let i = 0; i < nk; i++) {
+      const y1 = ny0 - i * gn, y0 = y1 - gn;
+      k++; geos.push(box(c.x0, c.x1, y0, y1, low(k, false), top(k) - cut));
+      stone(rect(c.x0, c.x1, y0, y1), [[c.x0, y1], [c.x1, y1]]);
+    }
+    const meshes = [new THREE.Mesh(merge(geos.map((g) => paint(g, COL.stairSide, COL.tread))), stairMat)];
+    if (stones.length) meshes.push(new THREE.Mesh(merge(stones), stepMat));
+    for (const mesh of meshes) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      tag(mesh, s.lvl);
+    }
   }
 
   // outer stair from the portico to the garden, with its sloping side walls
@@ -635,6 +729,8 @@ function create(canvas) {
     const shade = (surfs['shade-' + r.id] = new THREE.CanvasTexture(floorShade(r)));
     shade.channel = 1;
     const mat = std({ color: fcol, map: surf(fpat, fsize), aoMap: shade, aoMapIntensity: 1, roughness: frough, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const stone = r.fin === 'granite';
+    if (stone) { mat.emissiveMap = mat.map; sheen(mat); }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.userData.room = r.id;
@@ -654,39 +750,42 @@ function create(canvas) {
     const grp = new THREE.Group();
     grp.add(mesh, outline);
     tag(grp, r.f);
-    RM[r.id] = { r, mesh, outline, base: new THREE.Color(fcol), label: null };
+    RM[r.id] = { r, mesh, outline, stone, base: new THREE.Color(fcol), label: null };
     floors.push(mesh);
   }
 
   // which cuts each thing follows: its floor's, and the garden's for the garden. A material that two floors share (the
   // stair) gets a copy, so that each floor is cut on its own. The lowest and highest point of each floor set its cuts
   const SPAN = {};
+  const owner = new Map();
+  function followCuts(ob) {
+    const u = ob.userData, keys = [];
+    if (u.lvl >= 0 && u.lvl <= 3) keys.push(u.lvl);
+    if (u.site) keys.push('site');
+    const planes = keys.map((key) => CUTS[key]), sig = keys.join();
+    ob.traverse((m) => {
+      if (!m.isMesh && !m.isPoints) return;
+      const own = (mat) => {
+        if (owner.has(mat) && owner.get(mat) !== sig) mat = mat.clone();
+        owner.set(mat, sig);
+        mat.clippingPlanes = planes;
+        mat.clipShadows = true;
+        return mat;
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+    });
+    return keys;
+  }
   {
-    const owner = new Map();
     const bx = new THREE.Box3();
     for (const ob of tagged) {
-      const u = ob.userData, keys = [];
-      if (u.lvl >= 0 && u.lvl <= 3) keys.push(u.lvl);
-      if (u.site) keys.push('site');
-      const planes = keys.map((key) => CUTS[key]), sig = keys.join();
       ob.updateMatrixWorld(true);
       bx.setFromObject(ob);
-      for (const key of keys) {
+      for (const key of followCuts(ob)) {
         const sp = SPAN[key] || (SPAN[key] = [Infinity, -Infinity]);
         sp[0] = Math.min(sp[0], bx.min.y);
         sp[1] = Math.max(sp[1], bx.max.y);
       }
-      ob.traverse((m) => {
-        if (!m.isMesh) return;
-        const own = (mat) => {
-          if (owner.has(mat) && owner.get(mat) !== sig) mat = mat.clone();
-          owner.set(mat, sig);
-          mat.clippingPlanes = planes;
-          mat.clipShadows = true;
-          return mat;
-        };
-        m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
-      });
     }
     for (const key of CUT_KEYS) if (!SPAN[key]) SPAN[key] = [0, 0];
   }
@@ -801,13 +900,27 @@ function create(canvas) {
     return moving;
   }
 
+  // the Christmas tree: built when a light of the house is on it (data-rooms), gone from the house when it is not
+  let tree = null;
+  const treeHere = () => o.rooms.includes(TREE.id) || TREE.id in o.lit;
+  function placeTree() {
+    if (tree || !treeHere()) return;
+    tree = christmasTree({ room: M(PARETE.x0 - TREE.x - 3) });
+    tree.group.position.set(X(TREE.x), M(LEVELS[TREE.f].z + 0.6), Z(TREE.y));
+    // the floor layout moves what is tagged: the tree's own place is inside
+    tree.holder = new THREE.Group();
+    tree.holder.add(tree.group);
+    tree.holder.userData.here = treeHere;
+    followCuts(tag(tree.holder, TREE.f));
+  }
+
   // lamps: one warm point light per room, created before the first frame for data-rooms, else when first lit
   const LP = {};
   function lamp(id) {
     if (LP[id]) return LP[id];
     const p = lampPoint(id);
     if (!p) return null;
-    const light = new THREE.PointLight(LAMPC, 0, 6.5, 2);
+    const light = new THREE.PointLight(p.color || LAMPC, 0, p.reach || 6.5, 2);
     scene.add(light);
     return (LP[id] = { light, p, f: p.f, level: 0, cur: 0 });
   }
@@ -819,20 +932,28 @@ function create(canvas) {
     const t = th();
     for (const id in RM) {
       const x = RM[id], k = LP[id] ? LP[id].cur : 0, m = x.mesh.material;
+      const over = hover === id && id !== st.select;
+      if (x.stone) {
+        // the granite brightens as it is, grains and all, and the stair with it: floor and steps keep the same colour
+        m.emissive.copy(STONEC).multiplyScalar(t.stone * k + (over ? 0.12 : 0));
+        stepMat.emissive.copy(STONEC).multiplyScalar(t.stone * k);
+        continue;
+      }
       m.color.copy(x.base).lerp(GLOWC, 0.42 * k);
-      m.emissive.copy(LAMPC).multiplyScalar(t.emis * k + (hover === id && id !== st.select ? 0.08 : 0));
+      m.emissive.copy(LAMPC).multiplyScalar(t.emis * k + (over ? 0.08 : 0));
     }
   }
   function stepLamps() {
     let moving = false;
-    const t = th();
+    const t = th(), glassLit = {};
     for (const id in LP) {
       const s = LP[id];
       if (Math.abs(s.cur - s.level) > 0.004) { s.cur += (s.level - s.cur) * (reduced ? 1 : 0.16); moving = true; } else s.cur = s.level;
       // on with its floor; during a move from what it showed to what it will show, in its own part of the move (see go)
       s.base = tween && s.b1 !== undefined ? s.b0 + (s.b1 - s.b0) * along(tweenK, s.ka, s.kb) : lampBase(s.f);
       const shown = s.base * presL(s.f);
-      s.light.intensity = shown * s.cur * t.lamp;
+      s.light.intensity = shown * s.cur * t.lamp * (s.p.share || 1);
+      if (tree && id === TREE.id) tree.level(shown * s.cur);
       const [dx, dz] = layU(s.f);
       s.light.position.set(X(s.p.x) + dx * ex, M(s.p.z) + dz * ex, Z(s.p.y));
       const led = ledByRoom[id];
@@ -840,11 +961,16 @@ function create(canvas) {
         for (const m of led.strip) m.emissiveIntensity = shown * s.cur * t.led;
         for (const m of led.wash) m.opacity = shown * s.cur * t.wash;
       }
-      for (const m of glassByRoom[id] || []) {
-        m.color.copy(GLASSC).lerp(GLOWC, s.cur);
+      const [room, much] = SEEN_IN[id] || [id, 1];
+      glassLit[room] = Math.max(glassLit[room] || 0, s.cur * much);
+    }
+    for (const room in glassLit) {
+      const k = glassLit[room];
+      for (const m of glassByRoom[room] || []) {
+        m.color.copy(GLASSC).lerp(GLOWC, k);
         m.emissive.copy(LAMPC);
-        m.emissiveIntensity = s.cur * t.glow;
-        m.userData.base = 0.3 + 0.62 * s.cur;
+        m.emissiveIntensity = k * t.glow;
+        m.userData.base = 0.3 + 0.62 * k;
       }
     }
     paintRooms();
@@ -856,7 +982,7 @@ function create(canvas) {
     let mode = ['out', 'all', 'floor', 'room'].includes(o.view) ? o.view : 'out';
     let floor = o.floor;
     let room = o.room;
-    const rr = ROOMS.find((q) => q.id === room);
+    const rr = ROOMS.find((q) => q.id === room) || (treeHere() ? PLACES[room] : undefined);
     if (mode === 'room' && !rr) {
       mode = room === 'giardino' ? 'out' : 'floor';
       if (!Number.isInteger(floor)) floor = 1;
@@ -879,20 +1005,30 @@ function create(canvas) {
   }
   function visibleFor(ob) {
     const u = ob.userData;
-    return (!(u.lvl >= 0 && u.lvl <= 3) || lv[u.lvl]) && (!u.site || lv.site);
+    return (!(u.lvl >= 0 && u.lvl <= 3) || lv[u.lvl]) && (!u.site || lv.site) && (!u.here || u.here());
   }
+  // the side the house is seen from stays the same from one view to the next, unless a finger turned it; a place is seen
+  // from its own side, and leaving it the house goes back to where it was seen from
+  let azView = 0.62;
+  const azNow = () => { const cur = camera.position.clone().sub(controls.target); return Math.atan2(cur.x, cur.z); };
   function frame(bb, zf, polar, lift = 0.4) {
     const target = new THREE.Vector3(X((bb.x0 + bb.x1) / 2), M(zf) + lift, Z((bb.y0 + bb.y1) / 2));
     const R = Math.hypot(M(bb.x1 - bb.x0), M(bb.y1 - bb.y0), M(bb.h || 0)) / 2 + 0.7;
     const vf = THREE.MathUtils.degToRad(camera.fov);
     const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
     const dist = Math.max(4.5, R / Math.sin(Math.min(vf, hf) / 2)) * o.fit;
-    const cur = camera.position.clone().sub(controls.target);
-    const az = Math.atan2(cur.x, cur.z);
+    const az = azView === null ? (azView = azNow()) : azView;
     const pos = new THREE.Vector3(target.x + dist * Math.sin(polar) * Math.sin(az), target.y + dist * Math.cos(polar), target.z + dist * Math.sin(polar) * Math.cos(az));
     return [target, pos];
   }
   function viewPose() {
+    if (st.mode === 'room' && PLACES[st.room]) {
+      const { bb, f, az } = PLACES[st.room], polar = 0.98;
+      const t = new THREE.Vector3(X((bb.x0 + bb.x1) / 2), M(LEVELS[f].z + bb.h * 0.46), Z((bb.y0 + bb.y1) / 2));
+      const vf = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+      const d = Math.hypot(M(bb.x1 - bb.x0), M(bb.y1 - bb.y0), M(bb.h)) / 2 / Math.sin(Math.min(vf, hf) / 2) * o.fit;
+      return [t, new THREE.Vector3(t.x + d * Math.sin(polar) * Math.sin(az), t.y + d * Math.cos(polar), t.z + d * Math.sin(polar) * Math.cos(az)), 0];
+    }
     if (st.mode === 'room') {
       const r = ROOMS.find((q) => q.id === st.room);
       return [...frame(BB[r.id], LEVELS[r.f].z, 0.8), 0];
@@ -908,10 +1044,11 @@ function create(canvas) {
       const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
       const dist = Math.max(10, (GAP + 3.2) / Math.tan(hf / 2), (14.5 * Math.cos(polar) + 3 * Math.sin(polar)) / 2 / Math.tan(vf / 2)) * o.fit;
       const t = new THREE.Vector3(0, 0.4, Z(650));
+      azView = 0;
       return [t, new THREE.Vector3(t.x, t.y + dist * Math.cos(polar), t.z + dist * Math.sin(polar)), 1];
     }
     const [t, p] = frame({ x0: 0, x1: 503, y0: 0, y1: 1166, h: 870 }, 380, 1.12, 0);
-    const az = 0.62, d = p.distanceTo(t);
+    const az = (azView = 0.62), d = p.distanceTo(t);
     p.set(t.x + d * Math.sin(1.12) * Math.sin(az), t.y + d * Math.cos(1.12), t.z + d * Math.sin(1.12) * Math.cos(az));
     return [...centre(t, p, corners(0, 870)), 0];
   }
@@ -1180,7 +1317,7 @@ function create(canvas) {
 
   // see-through walls between the camera and what is looked at
   const focusPt = () => {
-    if (st.room) { const b = BB[st.room]; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, bb: b }; }
+    if (st.room) { const b = PLACES[st.room] ? PLACES[st.room].bb : BB[st.room]; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, bb: b }; }
     return { x: 251.5, y: 560, bb: { x0: 0, x1: 503, y0: 0, y1: 1166 } };
   };
   function segHitsRect(ax, ay, bx, by, Rc) {
@@ -1402,15 +1539,17 @@ function create(canvas) {
     o = n;
     controls.enabled = o.controls;
     controls.enableZoom = o.zoom === 'pinch' ? touch : o.zoom;
+    placeTree();
     for (const id of o.rooms) lamp(id);
     setLit(o.lit);
     if (themeChanged) applyTheme();
-    if (viewChanged) { userMoved = false; go(true); } else if (selectChanged) { resolveView(); applyVisibility(); }
+    if (viewChanged) { if (userMoved && !PLACES[st.room]) azView = null; userMoved = false; go(true); } else if (selectChanged) { resolveView(); applyVisibility(); }
     wake(300);
   }
 
   controls.enabled = o.controls;
   controls.enableZoom = o.zoom === 'pinch' ? touch : o.zoom;
+  placeTree();
   for (const id of o.rooms) lamp(id);
   setLit(o.lit);
   for (const id in LP) LP[id].cur = LP[id].level;
@@ -1439,13 +1578,14 @@ function create(canvas) {
       const mm = ob.material;
       if (mm) for (const m of Array.isArray(mm) ? mm : [mm]) { if (m.map) m.map.dispose(); m.dispose(); }
     });
+    if (tree) for (const t of tree.textures) t.dispose();
     for (const t of Object.values(surfs)) t.dispose();
     envTex.dispose();
     renderer.dispose();
     try { renderer.forceContextLoss(); } catch (e) { /* already gone */ }
   }
 
-  return { canvas, sync, check, dispose, debug: { st, LP, camera, controls, scene, wake, renderer, frames: () => renderer.info.render.frame,
+  return { canvas, sync, check, dispose, debug: { tree: () => tree, st, LP, camera, controls, scene, wake, renderer, frames: () => renderer.info.render.frame,
     cuts: () => ({ mv, lv: { ...lv }, cutH: { ...cutH }, mask: maskNow }) } };
 }
 

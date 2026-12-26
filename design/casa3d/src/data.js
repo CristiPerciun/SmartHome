@@ -83,11 +83,13 @@ export const SLABS = [
   { r: [[0, 503, -20, 1002]], z0: 840, z1: 870, lvl: 3, roof: true },
 ];
 
-// inner stairs, stacked: bottom run along the back wall, three winders (piè d'oca) in the corner, then north
+// inner stairs, stacked: bottom run along the back wall, three winders (piè d'oca) in the corner, then north.
+// `stone`: treads and risers in red and black granite with cream sides, as in the photo of 26/12/2026 (the first-floor
+// stair; the one from the ground floor has not been seen yet)
 export const CORNER = { x0: 398, x1: 488, y0: 862, y1: 952 };
 export const STAIRS = [
   { lvl: 0, z: 0, rise: 270, risers: 16, run: [278, 398, 4], north: [862, 636, 8] },
-  { lvl: 1, z: 270, rise: 300, risers: 19, run: [311, 398, 3], north: [862, 520, 12] },
+  { lvl: 1, z: 270, rise: 300, risers: 19, run: [311, 398, 3], north: [862, 520, 12], stone: true },
 ];
 // outer stair from the portico (+2,70) down to the garden (+1,50): 7 risers
 export const OUT_STAIR = { x0: 398, x1: 498, y0: 1166, tread: 30, risers: 7, top: 270, bottom: 150 };
@@ -271,6 +273,13 @@ export const area = (poly) => {
 export const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
 
 export const heightText = (r) => (r.id === 'terrazzo' ? 'All\'aperto' : fmt(LEVELS[r.f].h / 100) + ' m');
+
+// the Christmas tree in its wooden box (photo of 26/12/2026), in the corner at the foot of the first-floor stair: between
+// the side of its first steps (y 862) and the end of the wall unit (x 368), on the living room side. Plan cm of its middle;
+// `h` is its height. `near` is what the camera frames when it goes there, from the direction `az` (radians, as
+// OrbitControls: 0 looks from the porch towards the front). It is in the house while a light of casa-server is in the
+// place «albero»: once Christmas is over, take that Shelly output away from there and the tree goes too
+export const TREE = { id: 'albero', f: 1, x: 309, y: 828, h: 228, az: -0.42, near: { x0: 244, x1: 374, y0: 763, y1: 893 } };
 
 // LED strips along the walls, lit with their room (the user's drawing of 14/12/2026, then the photos of 17/12/2026).
 // A strip runs `along` the x or y axis on the inner face of the wall at `at` (plan cm), from `from` to `to`; `dir` is

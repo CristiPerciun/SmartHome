@@ -104,6 +104,19 @@
 15. **La TV e il riscaldamento** (16 e 17/12, sessione «TV e termostato»). La TV della sala nel Secondo piano, con il telecomando e lo switch che segue la TV vera («Si accende…» finché la TV non conferma); il termostato Finder 1C.91 con la riga nel Primo piano, la carta «Riscaldamento» nella Casa e la sua pagina. Bozze sul canvas «Termostato — la carta nell'app Casa» (https://claude.ai/artifact/WnKh6s5vne1ivMs7qP8SDR): scelte la riga A, la carta 1 e, per gli scenari, la proposta B «Disegnato sulla settimana» (scenari con giorni e ore, che sono il programma della settimana del termostato; «Esco di casa» la mette in pausa).
 16. **Scene e automazioni** (17/12). Bozze sul canvas «Scene e automazioni — bozze» (https://claude.ai/artifact/YPoPShcFHuAnVtas9rspzL): tre modi per le scene nella Casa (A tessere, B fila che scorre, C carta) e due per le automazioni (X dentro la scena, Y nella pagina della luce). Scelte la **C · La carta Scene** e la **X**: una scena dice per ogni luce se la lascia, la spegne o la accende (con la luminosità), può accendere o spegnere la TV, e può partire da sola nei giorni scelti a un'ora o al tramonto. Le scene stanno su casa-server (`scene.py`), che le fa partire anche a telefono spento; «Entro in casa» è diventata una scena del server, uguale su tutti i telefoni (la prima volta l'app porta sul server la scelta che il telefono aveva). Nell'app: `lib/ui/scenes.dart`, `lib/state/scenes.dart`; test in `test/scenes_test.dart`.
 17. **La TV: scrivere e il puntatore** (18/12). Il testo dell'app non arrivava nella barra del browser della TV: ora casa-server lo manda un tasto per carattere, come una tastiera vera (le maiuscole arrivano minuscole, le lettere accentate senza accento, `: ? ! & _` non arrivano), e la tastiera dell'app cancella con «togli» solo quello che era arrivato. Le frecce e OK si possono tenere premuti: la TV li ripete finché non si lasciano, e così corre il puntatore del browser (il protocollo del telecomando non ha il mouse). Per il puntatore, bozze sul canvas del termostato, pagina «TV · touchpad e puntatore»: A touchpad nel telecomando, B touchpad a tutto schermo, C muovere il telefono. Scelta la **B**: la pagina «Puntatore», aperta da «Touchpad per il puntatore» sotto le frecce, con il touchpad a tutto schermo (il dito diventa frecce a raffiche, il tocco breve è il clic), la velocità Lenta, Media o Veloce che resta sul telefono, e Indietro, Clic e Tastiera (un foglio che si richiude con Invio). Le app restano nella pagina della TV. Nell'app: `lib/ui/tv_pointer_page.dart`; test in `test/tv_pointer_test.dart`.
+18. **Errori, riscaldamento e albero di Natale** (26/12).
+   - **Gli errori veri.** casa-server li raccoglie tutti in un file (`errori.py`) e li manda all'app con la frase e il rimedio; l'app li legge in `lib/errors.dart`. La carta «Stato» guarda tutta la casa, la riga di una luce dice la causa in due parole («Vuole la password», «Troppo carico») e la sua pagina la frase intera. La grafica non cambia: solo i testi, e in rosso la riga di una luce guasta.
+   - **La carta «Riscaldamento»** si tocca dappertutto, non solo sull'icona.
+   - **Un interruttore per ogni scenario** nella pagina «Riscaldamento», anche per «Fuori casa»: è quello delle luci, nella stessa posizione. Spento, lo scenario resta nell'elenco più tenue ed esce dalla settimana disegnata.
+   - **L'albero di Natale** nella casa 3D, dalla foto dell'albero vero: `casa3d/src/tree.js`, senza file da fuori (aghi, legno e stelline sono disegnati). Cassetta di legno a mosaico con gli angoli d'acciaio, 58 × 58 × 48 cm; abete alto 2,25 m con la cassetta, rami all'insù; 171 lucine calde, palline blu, bianche con le stelle, oro, argento, verdi e nere, fiocchi oro e in cima quello bordeaux. Sta tra il fianco dei primi gradini e la parete attrezzata (`TREE` in `data.js`).
+     - Per casa-server è un posto a sé, `albero`: nel modello c'è finché una luce è assegnata a lui (`data-rooms`), e le lucine seguono quella Shelly (`data-lit="albero:1"`). Finite le feste basta togliere l'assegnazione.
+     - Accendendolo la casa va da lui (`data-view="room" data-room="albero"`), dal suo lato; poi torna al piano com'era. Da fuori, con solo l'albero acceso, le finestre del soggiorno si vedono appena accese.
+     - Il pavimento lucido non specchia più le lampade come una palla di luce: resta solo il chiarore.
+   - **La graniglia della sala, uguale per pavimento e scala** (dalla stessa foto, e da quello che hai detto): pietra rossa e nera a grani di circa un centimetro, disegnata una volta sola (`granite` in `embed.js`).
+     - La scala del primo piano ha lastre che sporgono di 3 cm, alzate della stessa pietra e fianchi chiari (`stone` in `STAIRS`, `data.js`). Il filo della lastra è più chiaro e l'alzata più scura, se no i gradini si confondono. La scala dal piano terra resta com'era: nella foto non si vede.
+     - Con la sala accesa la pietra si schiarisce così com'è, pavimento e gradini insieme: prima il pavimento diventava arancione. Misurati di sera vicino alla scala: pavimento 84,41,31, gradini 92,42,31.
+     - Da lontano i grani si fondono (mipmap ammorbidite), così la casa in movimento non sfarfalla: quota di pixel che cambia tra due fotogrammi, al massimo 8,8% di giorno (prima 10,1%) e 6,0% di sera (come prima). Primo fotogramma 0%, tempo di costruzione uguale (125 ms, prima 129).
+     - Bozza sul canvas della casa 3D, pagina «Albero di Natale» (https://claude.ai/artifact/PsZB2Jb8G63oAfYAczeeJX). Le inquadrature di prima sono rimaste identiche (confronto delle posizioni della telecamera, prima e dopo).
 
 ## File
 
@@ -112,8 +125,9 @@
 | `canvas/project/canvas.json` | Indice del canvas: 6 schermate, uguale a quello pubblicato. |
 | `canvas/project/*.dc.html` | Le schermate, identiche a quelle pubblicate (`Main` = Casa, `Stanza`, `Shelly`, `ShellyStanza`, `Accesso`, `Tablet`). Se le modifichi nel canvas a mano, queste copie restano indietro. |
 | `casa3d/src/embed.js` | Sorgente del modulo 3D. |
+| `casa3d/src/tree.js` | L'albero di Natale (punto 18). |
 | `casa3d/src/data.js`, `casa3d/src/parete.json` | Copie identiche di quelle di `Casa su tre piani 3D/sorgenti/src` all'11/12/2026. Se il modello cambia, vanno ricopiate. |
-| `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (642 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
+| `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (664 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
 | `casa3d/dist/test.html` | Pagina di prova con cinque viste diverse e alcuni pulsanti. |
 | `casa3d/dist/vista.html` | Una sola casa a tutta pagina, con gli attributi presi dall'indirizzo: `vista.html?view=floor&floor=1&lit=soggiorno:1`. Comoda per guardare i dettagli. |
 | `casa3d/plastico/` | Il sorgente e il modulo compilato della versione «plastico bianco», prima della resa realistica. |
@@ -139,7 +153,7 @@
 | `data-bg` | colore di fondo della pagina, così la casa ci si appoggia senza bordo |
 | `data-fit` | distanza della telecamera: `1` come nel modello, sotto 1 più vicina (nell'app: 0,92 da fuori e per un piano) |
 | `data-labels`, `data-controls`, `data-zoom` | `false` per togliere nomi, rotazione o zoom con la rotella |
-| `data-rooms` | stanze che possono accendersi, preparate subito: `autorimessa,cucina,soggiorno,camera-retro` |
+| `data-rooms` | stanze che possono accendersi, preparate subito: `autorimessa,cucina,soggiorno,camera-retro`; con `albero` c'è anche l'albero di Natale |
 
 Al tocco su una stanza il clic porta `event.casaRoom`, il canvas riceve `data-pick` e parte l'evento `casa3d:pick` con `detail.room`. Basta cambiare gli attributi e il modello si aggiorna da solo.
 
