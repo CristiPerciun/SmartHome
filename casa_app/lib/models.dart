@@ -629,3 +629,156 @@ class SceneRun {
   final List<Device> devices;
   final String? tvError, heatingScenario, heatingError;
 }
+
+/// Un mese dell'anno del contratto del gas (da giugno a maggio).
+class GasMonth {
+  const GasMonth({required this.month, required this.smc, required this.source, this.soFar});
+
+  factory GasMonth.fromJson(Map<String, dynamic> json) => GasMonth(
+        month: json['mese'] as String,
+        smc: (json['smc'] as num?)?.toDouble() ?? 0,
+        source: json['fonte'] as String? ?? 'previsione',
+        soFar: (json['finora'] as num?)?.toDouble(),
+      );
+
+  /// «2026-12».
+  final String month;
+  final double smc;
+
+  /// 'nen' (letto dal distributore), 'nen_stima' (stimato da NeN), 'app' (stimato dalle ore di
+  /// caldaia, il mese in corso) o 'previsione'.
+  final String source;
+
+  /// Solo per il mese in corso: quanto se ne è usato fino a ora.
+  final double? soFar;
+}
+
+/// Un giorno del mese in corso.
+class GasDay {
+  const GasDay({required this.day, required this.kind, this.smc, this.hours, this.expected});
+
+  factory GasDay.fromJson(Map<String, dynamic> json) => GasDay(
+        day: json['giorno'] as String,
+        kind: json['tipo'] as String? ?? 'ignoto',
+        smc: (json['smc'] as num?)?.toDouble(),
+        hours: (json['ore'] as num?)?.toDouble(),
+        expected: (json['previsto'] as num?)?.toDouble(),
+      );
+
+  /// «2026-12-18».
+  final String day;
+
+  /// 'stima' (dalle ore di caldaia), 'ignoto' (termostato fermo), 'oggi', 'previsione' o 'nen'.
+  final String kind;
+
+  /// Smc del giorno: per oggi quelli fino a ora, per i giorni che vengono la previsione.
+  final double? smc;
+
+  /// Ore di caldaia accesa (per oggi fino a ora).
+  final double? hours;
+
+  /// Solo per oggi: i Smc previsti a fine giornata.
+  final double? expected;
+}
+
+/// Il gas di casa come lo vede casa-server (GET gas): i mesi di NeN, la stima dei giorni dopo e la
+/// previsione contro la soglia dell'anno del contratto. [configured] è false se il server non ha
+/// l'account di NeN: allora l'app non lo mostra.
+class GasState {
+  const GasState({
+    this.configured = false,
+    this.read = false,
+    this.error,
+    this.thermostat = 'assente',
+    this.threshold,
+    this.start,
+    this.end,
+    this.used,
+    this.usedComplete = true,
+    this.projected,
+    this.verdict,
+    this.rate,
+    this.planRate,
+    this.months = const [],
+    this.days = const [],
+    this.yesterday,
+    this.yesterdayHours,
+    this.costs = const {},
+    this.kw,
+    this.calibrated = false,
+    this.readAt,
+  });
+
+  factory GasState.fromJson(Map<String, dynamic> json) {
+    final yesterday = json['ieri'] as Map<String, dynamic>?;
+    final model = json['stima'] as Map<String, dynamic>?;
+    return GasState(
+      configured: json['configured'] == true,
+      read: json['read'] == true,
+      error: json['error'] as String?,
+      thermostat: json['termostato'] as String? ?? 'assente',
+      threshold: (json['soglia'] as num?)?.toDouble(),
+      start: DateTime.tryParse(json['inizio'] as String? ?? ''),
+      end: DateTime.tryParse(json['fine'] as String? ?? ''),
+      used: (json['usati'] as num?)?.toDouble(),
+      usedComplete: json['usati_completi'] != false,
+      projected: (json['previsti'] as num?)?.toDouble(),
+      verdict: json['verdetto'] as String?,
+      rate: (json['ritmo'] as num?)?.toDouble(),
+      planRate: (json['ritmo_piano'] as num?)?.toDouble(),
+      months: [for (final m in (json['mesi'] as List<dynamic>?) ?? const <dynamic>[]) GasMonth.fromJson(m as Map<String, dynamic>)],
+      days: [for (final d in (json['giorni'] as List<dynamic>?) ?? const <dynamic>[]) GasDay.fromJson(d as Map<String, dynamic>)],
+      yesterday: (yesterday?['smc'] as num?)?.toDouble(),
+      yesterdayHours: (yesterday?['ore'] as num?)?.toDouble(),
+      costs: {
+        for (final s in (json['scenari'] as List<dynamic>?) ?? const <dynamic>[])
+          (s as Map<String, dynamic>)['id'] as String: (s['smc_giorno'] as num).toDouble(),
+      },
+      kw: (model?['kw'] as num?)?.toDouble(),
+      calibrated: model?['tarata'] == true,
+      readAt: (json['read_at'] as num?)?.toDouble(),
+    );
+  }
+
+  final bool configured, read, usedComplete, calibrated;
+  final String? error;
+
+  /// 'ok' se casa-server conta le ore di caldaia, 'fermo' se il termostato non si legge, 'assente'.
+  final String thermostat;
+
+  /// La soglia dell'anno del contratto, in Smc; null se NeN non la dice.
+  final double? threshold;
+
+  /// Il primo e l'ultimo giorno dell'anno del contratto.
+  final DateTime? start, end;
+
+  /// Smc usati dall'inizio dell'anno; [usedComplete] è false se una parte è presa dal percorso (giorni
+  /// con il termostato fermo).
+  final double? used;
+
+  /// Smc previsti a fine anno; null senza soglia.
+  final double? projected;
+
+  /// 'linea', 'margine' o 'ridurre'; null senza soglia.
+  final String? verdict;
+
+  /// Smc al giorno degli ultimi giorni stimati, e quelli del percorso per oggi.
+  final double? rate, planRate;
+  final List<GasMonth> months;
+  final List<GasDay> days;
+
+  /// Il gas di ieri e le ore di caldaia accesa, se il termostato si è letto tutto il giorno.
+  final double? yesterday, yesterdayHours;
+
+  /// Scenario (id, 'base' per la temperatura di base) → Smc in un giorno in cui c'è.
+  final Map<String, double> costs;
+
+  /// La potenza media della caldaia accesa nella stima, e se è tarata su un mese di NeN.
+  final double? kw;
+
+  /// Quando casa-server ha letto NeN l'ultima volta, in secondi dal 1970.
+  final double? readAt;
+
+  /// Il mese in corso, se è nell'anno del contratto.
+  GasMonth? get current => months.where((m) => m.source == 'app' && m.soFar != null).firstOrNull;
+}

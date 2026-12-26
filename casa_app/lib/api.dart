@@ -144,6 +144,20 @@ class CasaApi {
   /// {'cancella': 2, 'testo': 'ni'} (prima cancella, poi scrive nel campo attivo della TV).
   Future<TvState> tvCommand(Map<String, dynamic> body) async => TvState.fromJson(await _send('POST', 'tv', body));
 
+  /// Il gas: i mesi di NeN, la stima e la previsione. 404 vuol dire un server senza gas: allora
+  /// l'app non lo mostra.
+  Future<GasState> gas() async {
+    try {
+      return GasState.fromJson(await _send('GET', 'gas'));
+    } on ApiException catch (e) {
+      if (e.status == 404) return const GasState();
+      rethrow;
+    }
+  }
+
+  /// Fa rileggere subito NeN al server.
+  Future<GasState> gasRefresh() async => GasState.fromJson(await _send('POST', 'gas/aggiorna'));
+
   /// La TV mostra sullo schermo il codice per abbinarla.
   Future<void> tvPairStart() async {
     await _send('POST', 'tv/abbina');
