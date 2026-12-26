@@ -26,7 +26,17 @@ http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.by
     );
 
 class FakeServer {
-  FakeServer({this.down = false, this.tv, this.heating, this.scenes});
+  FakeServer({this.down = false, this.tv, this.heating, this.scenes, this.gas});
+
+  /// Il gas come lo direbbe GET gas; null: un server senza l'account di NeN.
+  Map<String, dynamic>? gas;
+
+  /// Il gas di test/fixtures/gas.json, un contratto inventato: 520 Smc dal 1° maggio, sette mesi di NeN e due
+  /// settimane di ore di caldaia con gli scenari di [calore], fino a lunedì 14 dicembre alle 10.
+  static Map<String, dynamic> consumi() => fixture('gas.json') as Map<String, dynamic>;
+
+  /// Se non è null, rileggere NeN risponde con questo errore (503).
+  String? gasError;
 
   /// Le scene come le direbbe GET scenes; null: un server di prima delle scene (404).
   Map<String, dynamic>? scenes;
@@ -260,6 +270,11 @@ class FakeServer {
         return jsonResponse({'turned_off': 2, 'failed': 0, 'devices': devices, 'riscaldamento': ?_leave()});
       case 'POST discover':
         return jsonResponse({'found': 5, 'devices': devices});
+      case 'GET gas':
+        return jsonResponse(gas ?? {'configured': false});
+      case 'POST gas/aggiorna':
+        final error = gasError;
+        return error != null ? jsonResponse({'detail': error}, 503) : jsonResponse(gas);
     }
     if (r.method == 'POST' && path.startsWith('devices/')) {
       final error = commandError;

@@ -19,6 +19,7 @@ import '../house.dart';
 import '../models.dart';
 import '../state/auth.dart';
 import '../state/focus.dart';
+import '../state/gas.dart';
 import '../state/heating.dart';
 import '../state/home.dart';
 import '../state/scenes.dart';
@@ -28,6 +29,7 @@ import '../theme.dart';
 import 'arrival_sheet.dart';
 import 'channel_page.dart';
 import 'floor_bar.dart';
+import 'gas.dart';
 import 'heating.dart';
 import 'house_3d.dart';
 import 'scenes.dart';
@@ -392,6 +394,7 @@ class _CasaPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final heating = ref.watch(heatingProvider.select((h) => h.configured));
+    final gas = ref.watch(gasProvider.select((g) => g.configured));
     final scenes = ref.watch(scenesProvider.select((s) => s.supported));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -400,6 +403,7 @@ class _CasaPanel extends ConsumerWidget {
         const _Tiles(),
         if (scenes) ...[const SizedBox(height: 12), const ScenesCard()],
         if (heating) ...[const SizedBox(height: 12), const HeatingTile()],
+        if (gas) ...[const SizedBox(height: 12), const GasTile()],
       ],
     );
   }

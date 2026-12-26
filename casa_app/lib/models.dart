@@ -706,6 +706,7 @@ class GasState {
     this.costs = const {},
     this.kw,
     this.calibrated = false,
+    this.yearBefore = false,
     this.readAt,
   });
 
@@ -736,6 +737,7 @@ class GasState {
       },
       kw: (model?['kw'] as num?)?.toDouble(),
       calibrated: model?['tarata'] == true,
+      yearBefore: model?['anno_prima'] == true,
       readAt: (json['read_at'] as num?)?.toDouble(),
     );
   }
@@ -775,6 +777,9 @@ class GasState {
 
   /// La potenza media della caldaia accesa nella stima, e se è tarata su un mese di NeN.
   final double? kw;
+
+  /// La previsione divide il gas tra i mesi anche come l'anno prima, non solo come il clima medio.
+  final bool yearBefore;
 
   /// Quando casa-server ha letto NeN l'ultima volta, in secondi dal 1970.
   final double? readAt;

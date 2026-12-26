@@ -1,0 +1,309 @@
+{
+ "configured": true,
+ "read": true,
+ "error": null,
+ "read_at": 1797238800.0,
+ "termostato": "ok",
+ "soglia": 520.0,
+ "inizio": "2026-05-01",
+ "fine": "2027-04-30",
+ "oggi": "2026-12-14",
+ "usati": 176.0,
+ "usati_completi": true,
+ "previsti": 511.4,
+ "verdetto": "linea",
+ "ritmo": 3.0,
+ "ritmo_piano": 3.0,
+ "mesi": [
+  {
+   "mese": "2026-05",
+   "smc": 14.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-06",
+   "smc": 8.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-07",
+   "smc": 7.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-08",
+   "smc": 6.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-09",
+   "smc": 9.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-10",
+   "smc": 24.0,
+   "fonte": "nen",
+   "finora": null
+  },
+  {
+   "mese": "2026-11",
+   "smc": 68.0,
+   "fonte": "nen_stima",
+   "finora": null
+  },
+  {
+   "mese": "2026-12",
+   "smc": 92.7,
+   "fonte": "app",
+   "finora": 40.0
+  },
+  {
+   "mese": "2027-01",
+   "smc": 99.7,
+   "fonte": "previsione",
+   "finora": null
+  },
+  {
+   "mese": "2027-02",
+   "smc": 80.8,
+   "fonte": "previsione",
+   "finora": null
+  },
+  {
+   "mese": "2027-03",
+   "smc": 65.2,
+   "fonte": "previsione",
+   "finora": null
+  },
+  {
+   "mese": "2027-04",
+   "smc": 37.0,
+   "fonte": "previsione",
+   "finora": null
+  }
+ ],
+ "giorni": [
+  {
+   "giorno": "2026-12-01",
+   "smc": 3.03,
+   "ore": 4.92,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-02",
+   "smc": 2.74,
+   "ore": 4.4,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-03",
+   "smc": 2.44,
+   "ore": 3.88,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-04",
+   "smc": 2.96,
+   "ore": 4.79,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-05",
+   "smc": 3.64,
+   "ore": 5.99,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-06",
+   "smc": 3.23,
+   "ore": 5.27,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-07",
+   "smc": 2.88,
+   "ore": 4.66,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-08",
+   "smc": 2.59,
+   "ore": 4.14,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-09",
+   "smc": 2.3,
+   "ore": 3.63,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-10",
+   "smc": 2.81,
+   "ore": 4.53,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-11",
+   "smc": 2.52,
+   "ore": 4.01,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-12",
+   "smc": 4.15,
+   "ore": 6.9,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-13",
+   "smc": 3.74,
+   "ore": 6.18,
+   "tipo": "stima"
+  },
+  {
+   "giorno": "2026-12-14",
+   "smc": 0.92,
+   "ore": 1.44,
+   "tipo": "oggi",
+   "previsto": 2.67
+  },
+  {
+   "giorno": "2026-12-15",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-16",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-17",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-18",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-19",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-20",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-21",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-22",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-23",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-24",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-25",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-26",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-27",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-28",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-29",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-30",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  },
+  {
+   "giorno": "2026-12-31",
+   "smc": 3.0,
+   "ore": null,
+   "tipo": "previsione"
+  }
+ ],
+ "ieri": {
+  "smc": 3.74,
+  "ore": 6.18
+ },
+ "scenari": [
+  {
+   "id": "mattina",
+   "smc_giorno": 0.38
+  },
+  {
+   "id": "sera",
+   "smc_giorno": 0.95
+  },
+  {
+   "id": "weekend",
+   "smc_giorno": 2.85
+  },
+  {
+   "id": "base",
+   "smc_giorno": 0.97
+  }
+ ],
+ "stima": {
+  "kw": 6.0,
+  "pcs": 10.6,
+  "fissa": 0.247,
+  "tarata": false,
+  "anno_prima": false
+ }
+}

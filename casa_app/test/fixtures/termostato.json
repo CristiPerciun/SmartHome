@@ -17,6 +17,8 @@
    "battery_volts": 2.9,
    "wifi": 3,
    "status": "ON",
+   "on_seconds": null,
+   "off_seconds": null,
    "update_minutes": 5,
    "last_update": "2026-12-14T09:56:00",
    "heating": true,

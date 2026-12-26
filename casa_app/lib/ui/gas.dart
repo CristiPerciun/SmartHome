@@ -30,6 +30,9 @@ String hoursText(double hours) {
   return '${m ~/ 60} h ${(m % 60).toString().padLeft(2, '0')} min';
 }
 
+/// «a dicembre», «ad aprile».
+String _at(String month) => month.startsWith('a') ? 'ad $month' : 'a $month';
+
 String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 /// Il verdetto in parole e nel suo colore.
@@ -44,9 +47,14 @@ String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1)
 String gasAdvice(GasState g) {
   final p = g.projected, t = g.threshold, used = g.used;
   if (p == null || t == null || used == null) return 'NeN non dice la soglia di questo contratto: qui ci sono solo i consumi.';
-  final basis = g.rate != null ? 'Al ritmo degli ultimi giorni' : 'Al ritmo degli ultimi mesi';
   final end = g.end != null ? 'a fine ${_monthNames[g.end!.month - 1]}' : 'a fine anno';
   final pr = p.round(), tr = t.round();
+  if (g.rate == null) {
+    // senza ore di caldaia contate la previsione viene da pochi mesi, a volte stimati: niente consigli
+    final gap = pr > tr ? '${pr - tr} oltre la soglia' : (g.verdict == 'margine' ? '${tr - pr} sotto la soglia' : 'vicino alla soglia');
+    return 'Al ritmo degli ultimi mesi $end arrivi a circa $pr Smc su $tr, $gap. È una prima stima, dai soli mesi di NeN.';
+  }
+  const basis = 'Al ritmo degli ultimi giorni';
   switch (g.verdict) {
     case 'ridurre':
       // ogni grado in meno vale circa il 7% del gas che resta da usare
@@ -156,7 +164,7 @@ class GasTile extends ConsumerWidget {
     if (!g.read) {
       (line, alert) = g.error != null ? (g.error!, true) : ('Leggo i consumi da NeN', false);
     } else {
-      line = g.threshold == null ? 'NeN non dice la soglia' : (g.verdict == 'linea' ? 'In linea con il contratto' : v.label);
+      line = g.threshold == null ? 'NeN non dice la soglia' : v.label;
     }
     final start = g.start != null ? 'dal ${dayMonth(g.start!)}' : 'dall’inizio dell’anno';
     final endMonth = g.end != null ? _monthNames[g.end!.month - 1] : 'fine anno';
@@ -164,7 +172,7 @@ class GasTile extends ConsumerWidget {
       button: true,
       label: ready
           ? 'Gas: ${smcText(g.used!)} Smc ${g.threshold != null ? 'su ${smcText(g.threshold!)}' : ''}, $line'
-              '${g.projected != null ? ', a $endMonth circa ${smcText(g.projected!)}' : ''}'
+              '${g.projected != null ? ', ${_at(endMonth)} circa ${smcText(g.projected!)}' : ''}'
           : 'Gas: $line',
       child: Material(
         color: c.surfaceKpi,
@@ -222,7 +230,7 @@ class GasTile extends ConsumerWidget {
                     Row(
                       children: [
                         Expanded(child: Text('Smc $start', maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.caption))),
-                        if (g.projected != null) Text('a $endMonth circa ${smcText(g.projected!)}', style: c.text(TextScale.xs, color: c.caption)),
+                        if (g.projected != null) Text('${_at(endMonth)} circa ${smcText(g.projected!)}', style: c.text(TextScale.xs, color: c.caption)),
                       ],
                     ),
                   ],
@@ -320,6 +328,7 @@ class GasPage extends ConsumerWidget {
     if (g.kw != null) {
       parts.add('potenza media della caldaia ${smcText(g.kw!, digits: 1)} kW${g.calibrated ? ', tarata sui mesi di NeN' : ', da tarare su un mese di NeN'}');
     }
+    if (g.yearBefore) parts.add('la previsione segue per metà il clima medio e per metà il tuo anno scorso');
     return '${parts.join(' · ')}. Tira giù per rileggere NeN.';
   }
 }
@@ -373,21 +382,29 @@ class _VerdictCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Spacer(),
-              if (g.projected != null) Text('Previsti a fine $endMonth', style: c.text(TextScale.xs, color: c.caption)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: g.projected == null
+                    ? const SizedBox.shrink()
+                    : Text('Previsti a fine $endMonth', textAlign: TextAlign.end, style: c.text(TextScale.xs, color: c.caption)),
+              ),
             ],
           ),
           if (g.projected != null) ...[
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(smcText(g.projected!), style: c.mono(48, leading: 1)),
-                const SizedBox(width: 6),
-                Text('/ ${smcText(g.threshold!)} Smc', style: c.mono(15, weight: FontWeight.w400, color: c.caption)),
-              ],
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(smcText(g.projected!), style: c.mono(48, leading: 1)),
+                  const SizedBox(width: 6),
+                  Text('/ ${smcText(g.threshold!)} Smc', style: c.mono(15, weight: FontWeight.w400, color: c.caption)),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -430,12 +447,12 @@ class _RateCard extends StatelessWidget {
     final c = Casa.of(context);
     final month = g.current != null ? _monthNames[int.parse(g.current!.month.substring(5)) - 1] : null;
     final plan = g.planRate != null && g.threshold != null && month != null
-        ? 'Per stare in ${smcText(g.threshold!)}, a $month: ${smcText(g.planRate!, digits: 1)} al giorno'
+        ? 'Per stare in ${smcText(g.threshold!)}, ${_at(month)}: ${smcText(g.planRate!, digits: 1)} al giorno'
         : null;
     final why = switch (g.thermostat) {
       'fermo' => 'Il termostato non si legge: il giorno per giorno riparte quando si ricollega. Intanto vale il ritmo dei mesi di NeN.',
       'assente' => 'Senza termostato non si contano le ore di caldaia: vale il ritmo dei mesi di NeN.',
-      _ => g.rate == null ? 'Il ritmo arriva dopo tre giorni interi di ore di caldaia contate.' : null,
+      _ => g.rate == null ? 'Il ritmo arriva dopo cinque giorni interi di ore di caldaia contate.' : null,
     };
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -499,7 +516,7 @@ class _MonthSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(c, 'Il mese in corso · ${_monthNames[m - 1]}', 'Stima dell’app dalle ore di caldaia accesa, aggiornata ogni giorno. A $next arriva il dato di NeN.'),
+        _heading(c, 'Il mese in corso · ${_monthNames[m - 1]}', 'Stima dell’app dalle ore di caldaia accesa, aggiornata ogni giorno. ${_capital(_at(next))} arriva il dato di NeN.'),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.all(14),
@@ -516,22 +533,25 @@ class _MonthSection extends StatelessWidget {
                 LayoutBuilder(
                   builder: (context, box) {
                     final style = c.mono(11, weight: FontWeight.w400, color: c.caption);
-                    final at = todayIndex < 0 ? null : (todayIndex + 0.5) / g.days.length * box.maxWidth;
+                    double wide(String text) {
+                      final p = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+                      final w = p.width;
+                      p.dispose();
+                      return w;
+                    }
+
+                    final today = '${todayIndex + 1} oggi', last = '${g.days.length}', room = box.maxWidth;
+                    // il centro di «oggi» sotto la sua barra, senza uscire dai bordi
+                    final left = todayIndex < 0 ? null : math.max(0.0, math.min((todayIndex + 0.5) / g.days.length * room - wide(today) / 2, room - wide(today)));
                     return SizedBox(
                       height: 14,
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          Positioned(left: 0, child: Text('1', style: style)),
-                          Positioned(right: 0, child: Text('${g.days.length}', style: style)),
-                          if (at != null)
-                            Positioned(
-                              left: at,
-                              child: FractionalTranslation(
-                                translation: const Offset(-0.5, 0),
-                                child: Text('${todayIndex + 1} oggi', style: style.copyWith(color: c.textStrong, fontWeight: FontWeight.w600)),
-                              ),
-                            ),
+                          if (left == null || left > wide('1') + 4) Positioned(left: 0, child: Text('1', style: style)),
+                          if (left == null || left + wide(today) < room - wide(last) - 4) Positioned(right: 0, child: Text(last, style: style)),
+                          if (left != null)
+                            Positioned(left: left, child: Text(today, style: style.copyWith(color: c.textStrong, fontWeight: FontWeight.w600))),
                         ],
                       ),
                     );
@@ -541,17 +561,18 @@ class _MonthSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          runSpacing: 4,
           children: [
-            Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: g.usedComplete ? 'Fino a oggi ' : 'Fino a oggi circa '),
-                  TextSpan(text: smcText(month.soFar ?? 0, digits: 1), style: c.mono(TextScale.sm, color: c.textStrong)),
-                  const TextSpan(text: ' Smc'),
-                ]),
-                style: c.text(TextScale.sm, color: c.caption),
-              ),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: g.usedComplete ? 'Fino a oggi ' : 'Fino a oggi circa '),
+                TextSpan(text: smcText(month.soFar ?? 0, digits: 1), style: c.mono(TextScale.sm, color: c.textStrong)),
+                const TextSpan(text: ' Smc'),
+              ]),
+              style: c.text(TextScale.sm, color: c.caption),
             ),
             Text.rich(
               TextSpan(children: [
@@ -599,7 +620,7 @@ class _DayBars extends StatelessWidget {
                   'stima' => _Bar(height: h(d.smc), fill: c.info.base),
                   'oggi' => _Bar(height: h(d.expected ?? d.smc), fill: c.info.base, filled: d.expected != null && d.expected! > 0 ? (d.smc ?? 0) / d.expected! : 1, dashed: c.borderStrong),
                   'previsione' => _Bar(height: h(d.smc), dashed: c.borderStrong),
-                  _ => _Bar(height: 3, fill: c.border),
+                  _ => _Bar(height: 3, fill: c.borderStrong),
                 },
               ),
             ],
@@ -772,6 +793,7 @@ class _MonthBar extends StatelessWidget {
       'nen' => _Bar(height: h, fill: c.textMuted, radius: 3),
       'nen_stima' => _Bar(height: h, hatch: c.textMuted, radius: 3),
       'app' => Stack(
+          fit: StackFit.passthrough, // larghe come la colonna
           children: [
             _Bar(height: h, fill: c.info.base.withValues(alpha: 0.32), radius: 3),
             _Bar(height: h, fill: c.info.base, filled: month.smc > 0 ? (month.soFar ?? month.smc) / month.smc : 1, radius: 3),
@@ -781,6 +803,7 @@ class _MonthBar extends StatelessWidget {
     };
     return Column(
       mainAxisAlignment: MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.stretch, // se no le barre, senza un figlio, sono larghe zero
       children: [
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -789,7 +812,7 @@ class _MonthBar extends StatelessWidget {
         const SizedBox(height: 4),
         bar,
         const SizedBox(height: 4),
-        Text(_letters[n - 1], style: c.text(11, leading: 1.2, weight: now ? FontWeight.w700 : FontWeight.w400, color: now ? c.textStrong : c.caption)),
+        Text(_letters[n - 1], textAlign: TextAlign.center, style: c.text(11, leading: 1.2, weight: now ? FontWeight.w700 : FontWeight.w400, color: now ? c.textStrong : c.caption)),
       ],
     );
   }
