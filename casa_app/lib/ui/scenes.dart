@@ -170,10 +170,10 @@ typedef _Pick = ({bool on, int? level});
 
 /// Una riga del foglio: una luce della casa, o la TV.
 class _Row {
-  const _Row({required this.key, required this.name, required this.where, this.dimmer = false, this.level, this.tv = false});
+  const _Row({required this.key, required this.name, required this.where, this.dimmer = false, this.level, this.tv = false, this.tree = false});
 
   final String key, name, where;
-  final bool dimmer, tv;
+  final bool dimmer, tv, tree;
 
   /// La luminosità di adesso, da proporre accendendola.
   final int? level;
@@ -232,6 +232,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
               where: g.room.name,
               dimmer: i.channel.isDimmer,
               level: i.channel.isOn ? i.channel.brightness : null,
+              tree: g.room.id == treeRoom,
             ));
       }
     }
@@ -601,7 +602,7 @@ class _SceneLine extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(row.tv ? Icons.tv_rounded : Icons.lightbulb_outline_rounded, size: 18, color: c.textStrong),
+              Icon(row.tv ? Icons.tv_rounded : (row.tree ? Icons.park_outlined : Icons.lightbulb_outline_rounded), size: 18, color: c.textStrong),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

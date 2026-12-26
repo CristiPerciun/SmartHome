@@ -4,6 +4,8 @@
 // scenario (la O6: giorni e ore, o «Esco di casa», con il riepilogo e l'avviso delle sovrapposizioni),
 // «Esco di casa» ed «Entro in casa» che mettono in pausa e riprendono la settimana, e il termostato
 // che non si collega.
+import 'dart:async';
+
 import 'package:casa_app/models.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/ui/floor_bar.dart';
@@ -11,6 +13,7 @@ import 'package:casa_app/ui/heating.dart';
 import 'package:casa_app/ui/heating_page.dart';
 import 'package:casa_app/ui/home_page.dart';
 import 'package:casa_app/ui/scenario_page.dart';
+import 'package:casa_app/ui/week_chart.dart';
 import 'package:casa_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,6 +173,114 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(server.bodies['POST termostato'], {'temperatura': 19.5});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('la carta «Riscaldamento» si tocca dappertutto: ogni punto apre la pagina', (tester) async {
+    screen(tester, const Size(430, 1400));
+    await tester.pumpWidget(app(FakeServer(heating: FakeServer.calore()), const HomePage()));
+    await tester.pumpAndSettle();
+    final card = tester.getRect(find.byType(HeatingTile));
+    // l'icona, il nome, lo spazio vuoto in mezzo, la temperatura, e appena dentro i quattro angoli
+    final points = {
+      'icona': tester.getCenter(find.descendant(of: find.byType(HeatingTile), matching: find.byType(HeatingIconButton))),
+      'nome': tester.getCenter(find.text('Riscaldamento')),
+      'temperatura': tester.getCenter(find.text('20,5°')),
+      'centro': card.center,
+      'in alto a sinistra': card.topLeft + const Offset(5, 5),
+      'in alto a destra': card.topRight + const Offset(-5, 5),
+      'in basso a sinistra': card.bottomLeft + const Offset(5, -5),
+      'in basso a destra': card.bottomRight + const Offset(-5, -5),
+    };
+    for (final MapEntry(key: name, value: point) in points.entries) {
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(find.byType(HeatingPage), findsOneWidget, reason: name);
+      await tester.tap(byTooltip('Torna alla casa'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HeatingPage), findsNothing, reason: name);
+    }
+    // per chi usa la voce del telefono è un pulsante solo
+    expect(tester.getSemantics(find.byType(HeatingTile)), isSemantics(isButton: true, label: 'Riscaldamento: adesso 20,5°, Manuale · 21,0°', hasTapAction: true));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Finder scenarioSwitch(String name) => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Scenario «$name»');
+  bool isOn(WidgetTester tester, String name) => tester.widget<CasaSwitch>(scenarioSwitch(name)).value;
+  List<WeekBand> bands(WidgetTester tester) => tester.widget<WeekChart>(find.byType(WeekChart)).bands;
+
+  testWidgets('ogni scenario ha il suo interruttore: spento resta nell\'elenco ma esce dalla settimana', (tester) async {
+    final server = await openPage(tester, heating: calore(mode: 'auto'));
+    expect([for (final s in ['Mattina', 'Sera', 'Weekend', 'Fuori casa']) isOn(tester, s)], [true, true, true, true]);
+    expect(bands(tester).length, 3);
+
+    await tester.tap(scenarioSwitch('Mattina'));
+    await tester.pump();
+    expect((isOn(tester, 'Mattina'), bands(tester).length), (false, 2)); // subito, prima della risposta
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST termostato/scenari/mattina/attivo'], {'attivo': false});
+    expect((isOn(tester, 'Mattina'), isOn(tester, 'Sera')), (false, true));
+    expect(find.text('Lun–Ven · 06:30–08:30'), findsOneWidget); // giorni e ore restano
+
+    for (final s in ['Sera', 'Weekend']) {
+      await tester.tap(scenarioSwitch(s));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Scenari tutti spenti: tutta la settimana vale la temperatura di base, 17,0°.'), findsOneWidget);
+
+    await tester.tap(scenarioSwitch('Mattina'));
+    await tester.pumpAndSettle();
+    expect((isOn(tester, 'Mattina'), bands(tester).length), (true, 1));
+
+    await tester.tap(scenarioSwitch('Fuori casa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Con lo scenario spento, uscendo il riscaldamento non cambia.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('due tocchi di fila sull\'interruttore: vale l\'ultimo, e non torna indietro nel frattempo', (tester) async {
+    final server = await openPage(tester, heating: calore(mode: 'auto'));
+    final first = server.hold = Completer<void>();
+    await tester.tap(scenarioSwitch('Sera'));
+    await tester.pump();
+    expect(isOn(tester, 'Sera'), isFalse);
+    final second = server.hold = Completer<void>();
+    await tester.tap(scenarioSwitch('Weekend')); // e intanto un altro scenario
+    await tester.pump();
+    first.complete();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect((isOn(tester, 'Sera'), isOn(tester, 'Weekend')), (false, false)); // la prima risposta non riaccende il secondo
+    server.hold = null;
+    await tester.tap(scenarioSwitch('Sera'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect((isOn(tester, 'Sera'), isOn(tester, 'Weekend')), (true, false)); // né la terza, arrivata prima della seconda
+    second.complete();
+    await tester.pumpAndSettle();
+    expect((isOn(tester, 'Sera'), isOn(tester, 'Weekend')), (true, false));
+    expect(server.calls.where((c) => c.endsWith('/attivo')).toList(),
+        ['POST termostato/scenari/sera/attivo', 'POST termostato/scenari/weekend/attivo', 'POST termostato/scenari/sera/attivo']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('se il termostato non prende il cambio, l\'interruttore e la temperatura tornano com\'erano', (tester) async {
+    final server = await openPage(tester, heating: calore(mode: 'auto'));
+    server.heatingError = 'Il cloud di Finder non risponde. Riprova tra poco.';
+    server.hold = Completer<void>();
+    await tester.tap(scenarioSwitch('Sera'));
+    await tester.pump();
+    expect(isOn(tester, 'Sera'), isFalse); // in viaggio: si vede già quello che si è chiesto
+    server.hold!.complete();
+    await tester.pumpAndSettle();
+    expect((isOn(tester, 'Sera'), bands(tester).length), (true, 3));
+    expect(find.text('Il cloud di Finder non risponde. Riprova tra poco.'), findsOneWidget);
+
+    // anche la temperatura a mano e quella di base: prima restava quella chiesta, come se fosse andata
+    await tapTooltip(tester, 'Alza la temperatura di base');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('17,0°'), findsWidgets);
+    await tapText(tester, 'Spento');
+    expect(find.textContaining('Automatico: segue la settimana.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

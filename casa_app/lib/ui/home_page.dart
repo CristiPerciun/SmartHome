@@ -536,8 +536,8 @@ class ActionTile extends StatelessWidget {
   }
 }
 
-/// «Stato», larga e bassa sotto le due azioni: l'icona e il messaggio, senza titolo. Tutto bene,
-/// quante Shelly non rispondono, o il server che non risponde più.
+/// «Stato», larga e bassa sotto le due azioni: l'icona e il messaggio, senza titolo: tutto bene, il problema di un
+/// dispositivo, quanti sono, o il server che non risponde più.
 class _StatusTile extends ConsumerWidget {
   const _StatusTile();
 
@@ -545,36 +545,40 @@ class _StatusTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Casa.of(context);
     final s = ref.watch(homeSummaryProvider);
-    final lost = ref.watch(homeProvider.select((s) => s.error != null));
-    final (text, alert) = switch (s) {
-      _ when lost => ('Il server non risponde', true),
-      HomeSummary(total: 0) => ('Nessuna Shelly trovata', false),
-      HomeSummary(offline: 0) => ('Tutto bene', false),
-      HomeSummary(offline: 1) => ('1 Shelly non risponde', true),
-      HomeSummary(:final offline) => ('$offline Shelly non rispondono', true),
-    };
+    final lost = ref.watch(homeProvider.select((s) => s.error));
+    final problems = ref.watch(homeProvider.select((s) => s.problems));
+    final (text, alert) = homeStatus(lost: lost != null, lights: s, problems: problems);
     final color = alert ? c.danger.strong : c.textStrong;
+    // la carta è piccola: toccandola si legge tutto, con che cosa si può fare
+    final more = lost?.message ?? [for (final p in problems) if (!p.warning) p.full].join('\n');
+    final long = text.length > 34;
     return Semantics(
       label: 'Stato: $text',
-      excludeSemantics: true,
+      button: more.isNotEmpty,
       child: Material(
         color: c.surfaceKpi,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Icon(alert ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded, size: 22, color: color),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: c.text(TextScale.sm, leading: 1.35, weight: FontWeight.w500, color: color),
-                ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: more.isEmpty ? null : () => showToast(context, more, error: true),
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: long ? 7 : 12),
+              child: Row(
+                children: [
+                  Icon(alert ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded, size: 22, color: color),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      text,
+                      maxLines: long ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: c.text(long ? TextScale.xs : TextScale.sm, leading: long ? 1.25 : 1.35, weight: FontWeight.w500, color: color),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -825,15 +829,19 @@ class DeviceRow extends ConsumerWidget {
     final state = rowState(item);
     // i numeri da soli in carattere mono («60%», «43 W»), le parole no
     final numeric = RegExp(r'^\d+ ?(%|W)$').hasMatch(state);
-    final caption = c.text(TextScale.xs, color: online ? c.caption : c.danger.strong);
+    final caption = c.text(TextScale.xs, color: online && ch.problem == null ? c.caption : c.danger.strong);
+    final tree = ch.room == treeRoom;
     return _ListRow(
-      icon: lit ? Icons.lightbulb_rounded : Icons.lightbulb_outline_rounded,
+      icon: tree
+          ? (lit ? Icons.park_rounded : Icons.park_outlined)
+          : (lit ? Icons.lightbulb_rounded : Icons.lightbulb_outline_rounded),
       lit: lit,
       title: ch.label,
       caption: Text.rich(
         TextSpan(
           children: [
-            if (roomName.isNotEmpty) TextSpan(text: '$roomName · '),
+            // «Albero di Natale · Albero di Natale»: una volta basta
+            if (roomName.isNotEmpty && roomName != ch.label) TextSpan(text: '$roomName · '),
             TextSpan(text: state, style: numeric ? c.mono(TextScale.xs, weight: FontWeight.w400, color: caption.color, leading: 1.5) : null),
           ],
         ),

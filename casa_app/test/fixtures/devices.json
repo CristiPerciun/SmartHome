@@ -7,6 +7,7 @@
    "model": "SNDM-0013US",
    "name": "Camera retro",
    "online": true,
+   "errore": null,
    "channels": [
     {
      "id": 0,
@@ -18,7 +19,8 @@
      "state": null,
      "power": null,
      "label": "Lampada",
-     "room": "camera-retro"
+     "room": "camera-retro",
+     "errore": null
     }
    ]
   },
@@ -29,6 +31,7 @@
    "model": "SHSW-PM",
    "name": "Garage",
    "online": true,
+   "errore": null,
    "channels": [
     {
      "id": 0,
@@ -40,7 +43,8 @@
      "state": null,
      "power": 0.0,
      "label": "Luce garage",
-     "room": "autorimessa"
+     "room": "autorimessa",
+     "errore": null
     }
    ]
   },
@@ -51,6 +55,12 @@
    "model": "SNSW-001X16EU",
    "name": "Portico",
    "online": false,
+   "errore": {
+    "tipo": "accesso",
+    "testo": "La Shelly «Portico» chiede la password",
+    "rimedio": "Va scritta in SHELLY_PASSWORD, nel file .env del Raspberry.",
+    "dal": 1797238800.0
+   },
    "channels": []
   },
   {
@@ -60,6 +70,7 @@
    "model": "SNSW-102P16EU",
    "name": "Soggiorno",
    "online": true,
+   "errore": null,
    "channels": [
     {
      "id": 0,
@@ -71,7 +82,8 @@
      "state": null,
      "power": 0.0,
      "label": "Lampadario",
-     "room": null
+     "room": null,
+     "errore": null
     },
     {
      "id": 1,
@@ -83,7 +95,8 @@
      "state": null,
      "power": 42.5,
      "label": "Faretti",
-     "room": "soggiorno"
+     "room": "soggiorno",
+     "errore": null
     }
    ]
   },
@@ -94,6 +107,7 @@
    "model": "SHSW-25",
    "name": "Tapparella cucina",
    "online": true,
+   "errore": null,
    "channels": [
     {
      "id": 0,
@@ -105,11 +119,25 @@
      "state": "stopped",
      "power": 0.0,
      "label": "Tapparella",
-     "room": "cucina"
+     "room": "cucina",
+     "errore": null
     }
    ]
   }
  ],
  "discovering": false,
- "last_discovery": 1765468800.0
+ "last_discovery": 1765468800.0,
+ "problemi": [
+  {
+   "chi": "luce",
+   "tipo": "accesso",
+   "testo": "La Shelly «Portico» chiede la password",
+   "rimedio": "Va scritta in SHELLY_PASSWORD, nel file .env del Raspberry.",
+   "avviso": false,
+   "quale": "c4dd57000005",
+   "dal": 1797238800.0,
+   "ultimo": 1797238800.0,
+   "volte": 1
+  }
+ ]
 }

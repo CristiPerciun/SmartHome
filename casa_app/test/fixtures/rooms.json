@@ -31,6 +31,11 @@
    "floor": "Primo piano"
   },
   {
+   "id": "albero",
+   "name": "Albero di Natale",
+   "floor": "Primo piano"
+  },
+  {
    "id": "portico",
    "name": "Portico",
    "floor": "Primo piano"

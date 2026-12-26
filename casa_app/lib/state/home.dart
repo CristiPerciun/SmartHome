@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
+import '../errors.dart';
 import '../house.dart';
 import '../models.dart';
 import 'auth.dart';
@@ -40,6 +41,7 @@ class HomeState {
   const HomeState({
     this.rooms = const [],
     this.devices = const [],
+    this.problems = const [],
     this.loading = true,
     this.error,
     this.busy = const {},
@@ -50,6 +52,9 @@ class HomeState {
 
   final List<Room> rooms;
   final List<Device> devices;
+
+  /// I problemi di tutti i dispositivi di casa, non solo delle Shelly.
+  final List<DeviceProblem> problems;
 
   /// La prima lettura non è ancora arrivata.
   final bool loading;
@@ -71,6 +76,7 @@ class HomeState {
   HomeState copyWith({
     List<Room>? rooms,
     List<Device>? devices,
+    List<DeviceProblem>? problems,
     bool? loading,
     Object? error = _keep,
     Set<String>? busy,
@@ -81,6 +87,7 @@ class HomeState {
       HomeState(
         rooms: rooms ?? this.rooms,
         devices: devices ?? this.devices,
+        problems: problems ?? this.problems,
         loading: loading ?? this.loading,
         error: identical(error, _keep) ? this.error : error as ApiException?,
         busy: busy ?? this.busy,
@@ -171,9 +178,9 @@ class HomeNotifier extends Notifier<HomeState> {
     final api = ref.read(apiProvider);
     try {
       final rooms = state.rooms.isEmpty ? await api.rooms() : state.rooms;
-      final devices = await api.devices();
+      final home = await api.home();
       if (!ref.mounted || version != _version) return;
-      state = state.copyWith(rooms: rooms, devices: devices, loading: false, error: null);
+      state = state.copyWith(rooms: rooms, devices: home.devices, problems: home.problems, loading: false, error: null);
     } on ApiException catch (e) {
       if (!ref.mounted) return;
       if (e.isAuth) _stopPolling();
@@ -375,6 +382,21 @@ class HomeSummary {
 
   @override
   int get hashCode => Object.hash(lightsOn, lights, online, total);
+}
+
+/// Come sta la casa, in una riga: «Tutto bene», il problema se è uno solo, o quanti sono. Guarda tutti i
+/// dispositivi: con il termostato fermo non va «tutto bene». Gli avvisi (la TV staccata) non contano.
+(String, bool) homeStatus({required bool lost, required HomeSummary lights, required List<DeviceProblem> problems}) {
+  final real = [for (final p in problems) if (!p.warning) p];
+  if (lost) return ('Il server non risponde', true);
+  if (real.length == 1) return (real.single.text, true);
+  if (real.any((p) => p.who != 'luce' || p.kind != 'non_risponde')) return ('${real.length} problemi in casa', true);
+  return switch (lights) {
+    HomeSummary(total: 0) => ('Nessuna Shelly trovata', false),
+    HomeSummary(offline: 0) => ('Tutto bene', false),
+    HomeSummary(offline: 1) => ('1 Shelly non risponde', true),
+    HomeSummary(:final offline) => ('$offline Shelly non rispondono', true),
+  };
 }
 
 final homeSummaryProvider = Provider.autoDispose<HomeSummary>((ref) {

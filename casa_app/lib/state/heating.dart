@@ -22,6 +22,12 @@ class HeatingNotifier extends Notifier<HeatingState> {
   /// Cresce a ogni comando: una lettura partita prima non rimette a posto quello che si è appena toccato.
   int _version = 0;
 
+  /// L'ultima cosa detta dal server: è quella che si vede quando non c'è più niente in viaggio.
+  HeatingState _known = const HeatingState();
+
+  /// I comandi in viaggio: finché ce n'è uno, sullo schermo resta quello che si è chiesto.
+  int _travelling = 0;
+
   @override
   HeatingState build() {
     ref.watch(apiProvider);
@@ -59,7 +65,8 @@ class HeatingNotifier extends Notifier<HeatingState> {
     try {
       final h = await ref.read(apiProvider).heating();
       if (!ref.mounted || version != _version) return;
-      state = h;
+      _known = h;
+      if (_travelling == 0) state = h;
       if (!h.configured) _stop();
     } on ApiException catch (e) {
       if (e.isAuth) _stop();
@@ -81,19 +88,25 @@ class HeatingNotifier extends Notifier<HeatingState> {
       final mode = switch (body['modo']) { 'auto' => 'auto', 'spento' => 'off', _ => temperature != null ? 'manual' : null };
       state = state.copyWith(thermostats: [t.copyWith(setpoint: temperature, mode: mode, pending: true), ...state.thermostats.skip(1)], home: true);
     }
-    return _run((api) => api.heatingCommand(body), restoreOnError: true);
+    return _run((api) => api.heatingCommand(body));
   }
 
   /// Salva uno scenario, nuovo ([id] null) o cambiato: uno a orario riscrive la settimana del termostato.
   Future<String?> saveScenario(HeatingScenario s, {String? id}) =>
       _run((api) async => id != null ? api.scenarioUpdate(id, s) : (await api.scenarioAdd(s)).$1);
 
+  /// L'interruttore di uno scenario: si muove subito, e torna indietro se il termostato non lo prende.
+  Future<String?> enableScenario(String id, bool enabled) {
+    state = state.copyWith(scenarios: [for (final s in state.scenarios) s.id == id ? s.withEnabled(enabled) : s]);
+    return _run((api) => api.scenarioEnabled(id, enabled));
+  }
+
   Future<String?> removeScenario(String id) => _run((api) => api.scenarioRemove(id));
 
   /// La temperatura di base: si vede subito, il server riscrive la settimana.
   Future<String?> setBase(double temperature) {
     state = state.copyWith(base: temperature);
-    return _run((api) => api.heatingBase(temperature), restoreOnError: true);
+    return _run((api) => api.heatingBase(temperature));
   }
 
   /// «Entro in casa»: finisce la pausa di «Esco di casa», se c'è. L'errore, o null; [ended] dice se c'era
@@ -110,18 +123,21 @@ class HeatingNotifier extends Notifier<HeatingState> {
     return (error: error, ended: ended);
   }
 
-  Future<String?> _run(Future<HeatingState> Function(CasaApi api) call, {bool restoreOnError = false}) async {
-    final before = state;
+  /// Una richiesta al server: il messaggio d'errore, o null. Quello che si è chiesto si vede già; quando sono tornate
+  /// tutte, si vede quello che dice il server: se una non è riuscita, lì torna com'era.
+  Future<String?> _run(Future<HeatingState> Function(CasaApi api) call) async {
+    String? error;
     _version++;
+    _travelling++;
     try {
-      final h = await call(ref.read(apiProvider));
-      if (ref.mounted) state = h;
-      return null;
+      _known = await call(ref.read(apiProvider));
     } on ApiException catch (e) {
-      if (ref.mounted && restoreOnError) state = before;
-      return e.message;
+      error = e.message;
     } finally {
       _version++;
+      _travelling--;
     }
+    if (ref.mounted && _travelling == 0) state = _known;
+    return error;
   }
 }

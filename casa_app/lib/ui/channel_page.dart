@@ -89,8 +89,8 @@ class _ChannelBody extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 24),
-            if (!online) ...[
-              _OfflineNote(device: item.device),
+            if (!online || ch.problem != null) ...[
+              _ProblemNote(device: item.device, channel: item.channel),
               const SizedBox(height: 24),
             ],
             Padding(
@@ -180,10 +180,11 @@ class _ChannelBody extends ConsumerWidget {
   }
 }
 
-class _OfflineNote extends StatelessWidget {
-  const _OfflineNote({required this.device});
+class _ProblemNote extends StatelessWidget {
+  const _ProblemNote({required this.device, required this.channel});
 
   final Device device;
+  final Channel channel;
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +193,7 @@ class _OfflineNote extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: c.danger.soft, borderRadius: BorderRadius.circular(10)),
       child: Text(
-        'La Shelly ${device.title} non risponde: controlla che sia accesa e in rete.',
+        (device.online ? channel.problem : device.problem)?.full ?? 'La Shelly ${device.title} non risponde: controlla che sia accesa e in rete.',
         style: c.text(TextScale.sm, color: c.danger.strong),
       ),
     );

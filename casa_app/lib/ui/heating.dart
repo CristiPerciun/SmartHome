@@ -118,13 +118,15 @@ IconData thermostatIcon(Thermostat? t) {
 /// termostato) si va a 19,5° o a 18,5°, le temperature che casa-server manda davvero.
 double halfStep(double v, double delta) => (((v + delta) * 2).round() / 2).clamp(5.0, 30.0);
 
-/// Il pulsante con l'icona del termostato: apre la pagina del riscaldamento. Arancio quando scalda,
-/// rosso quando il termostato non si collega.
+/// L'icona del termostato: arancio quando scalda, rossa quando il termostato non si collega. Nella riga del suo
+/// piano è un pulsante che apre la pagina del riscaldamento; nella carta «Riscaldamento» no ([button] false): lì si
+/// tocca tutta la carta.
 class HeatingIconButton extends StatelessWidget {
-  const HeatingIconButton({super.key, required this.thermostat, this.size = 44});
+  const HeatingIconButton({super.key, required this.thermostat, this.size = 44, this.button = true});
 
   final Thermostat? thermostat;
   final double size;
+  final bool button;
 
   @override
   Widget build(BuildContext context) {
@@ -133,19 +135,19 @@ class HeatingIconButton extends StatelessWidget {
     final warm = t != null && t.heating && !t.stale && !t.off;
     final ink = t != null && t.stale ? c.danger.strong : (warm ? heatWarm : c.textStrong);
     final fill = warm ? _heatSoft : (c.dark ? c.surfaceCard : c.bgSunken);
+    final icon = SizedBox.square(dimension: size, child: Icon(thermostatIcon(t), size: size >= 48 ? 24 : 20, color: ink));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(color: warm ? heatWarm.withValues(alpha: 0.4) : c.borderStrong),
+    );
+    if (!button) return DecoratedBox(decoration: ShapeDecoration(color: fill, shape: shape), child: icon);
     return Tooltip(
       message: 'Apri il riscaldamento',
       child: Material(
         color: fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: warm ? heatWarm.withValues(alpha: 0.4) : c.borderStrong),
-        ),
+        shape: shape,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => openHeating(context),
-          child: SizedBox.square(dimension: size, child: Icon(thermostatIcon(t), size: size >= 48 ? 24 : 20, color: ink)),
-        ),
+        child: InkWell(onTap: () => openHeating(context), child: icon),
       ),
     );
   }
@@ -250,8 +252,8 @@ class _ThermostatRowState extends ConsumerState<ThermostatRow> {
   }
 }
 
-/// «Riscaldamento» nella scheda Casa, larga sotto le altre carte: l'icona (apre la pagina), lo
-/// scenario di adesso o il modo con la temperatura voluta, e quella di adesso grande.
+/// «Riscaldamento» nella scheda Casa, larga sotto le altre carte: l'icona, lo scenario di adesso o il modo con
+/// la temperatura voluta, e quella di adesso grande. Toccandola in un punto qualsiasi si apre la pagina.
 class HeatingTile extends ConsumerWidget {
   const HeatingTile({super.key});
 
@@ -278,35 +280,38 @@ class HeatingTile extends ConsumerWidget {
       line = 'Manuale · ${deg(t.setpoint)}$until';
     }
     return Semantics(
+      button: true,
       label: 'Riscaldamento: ${t == null || t.stale ? '' : 'adesso ${deg(t.temperature)}, '}$line',
       child: Material(
         color: c.surfaceKpi,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-          child: Row(
-            children: [
-              HeatingIconButton(thermostat: t, size: 48),
-              const SizedBox(width: 14),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Riscaldamento', style: c.display(TextScale.md, weight: FontWeight.w600, leading: 1.3, tracking: -0.01)),
-                      Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, leading: 1.35, color: alert ? c.danger.strong : c.caption)),
-                    ],
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openHeating(context),
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+              child: Row(
+                children: [
+                  HeatingIconButton(thermostat: t, size: 48, button: false),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Riscaldamento', style: c.display(TextScale.md, weight: FontWeight.w600, leading: 1.3, tracking: -0.01)),
+                        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, leading: 1.35, color: alert ? c.danger.strong : c.caption)),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Text(
+                    t == null || t.stale ? '—' : deg(t.temperature),
+                    style: c.mono(TextScale.x2l, leading: 1, color: t == null || t.stale ? c.textFaint : c.textStrong),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              ExcludeSemantics(
-                child: Text(
-                  t == null || t.stale ? '—' : deg(t.temperature),
-                  style: c.mono(TextScale.x2l, leading: 1, color: t == null || t.stale ? c.textFaint : c.textStrong),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

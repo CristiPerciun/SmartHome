@@ -24,8 +24,12 @@ int? floorOf(Room room) {
   return i < 0 ? null : i;
 }
 
-/// Stanze di casa-server che il modello 3D non disegna: si scelgono con un pulsante.
-const roomsNotDrawn = {'scala', 'giardino'};
+/// L'albero di Natale, per casa-server una stanza a sé: nel modello 3D c'è finché una luce è assegnata a lui, e le
+/// sue lucine seguono quella Shelly.
+const treeRoom = 'albero';
+
+/// Posti di casa-server che il modello 3D non disegna come stanze: si scelgono con un pulsante.
+const roomsNotDrawn = {'scala', 'giardino', treeRoom};
 
 /// Quanto è accesa ogni stanza, da 0 a 1: conta la luce più forte tra quelle accese.
 /// Le Shelly che non rispondono non contano.
@@ -124,6 +128,9 @@ List<String> litRoomNames(List<RoomGroup> groups) => [
         if (g.items.any((i) => i.device.online && i.channel.isLight && i.channel.isOn)) g.room.name,
     ];
 
+/// Una luce è accesa, l'albero di Natale è acceso.
+(String, String) _onOff(Channel c) => c.room == treeRoom ? ('Acceso', 'Spento') : ('Accesa', 'Spenta');
+
 /// Lo stato di una luce nella sua riga: «60%», «43 W», «Accesa», «Spenta», «Non risponde».
 String rowState(DeviceChannel item) {
   final s = channelState(item);
@@ -134,7 +141,8 @@ String rowState(DeviceChannel item) {
 /// accanto (luminosità, watt o apertura), se c'è.
 ({String word, Mood mood, String? value}) channelState(DeviceChannel item) {
   final c = item.channel;
-  if (!item.device.online) return (word: 'Non risponde', mood: Mood.danger, value: null);
+  if (!item.device.online) return (word: item.device.problem?.word ?? 'Non risponde', mood: Mood.danger, value: null);
+  if (c.problem case final problem?) return (word: problem.word, mood: Mood.danger, value: null);
   if (c.isCover) {
     final p = c.position;
     final value = p == null ? null : '$p%';
@@ -149,16 +157,18 @@ String rowState(DeviceChannel item) {
         : (p >= 100 ? 'Aperta' : (p <= 0 ? 'Chiusa' : 'Ferma'));
     return (word: word, mood: Mood.neutral, value: value);
   }
-  if (!c.isOn) return (word: 'Spenta', mood: Mood.neutral, value: null);
-  if (c.isDimmer) return (word: 'Accesa', mood: Mood.ok, value: '${c.brightness ?? 100}%');
+  final (on, off) = _onOff(c);
+  if (!c.isOn) return (word: off, mood: Mood.neutral, value: null);
+  if (c.isDimmer) return (word: on, mood: Mood.ok, value: '${c.brightness ?? 100}%');
   final watts = c.power;
-  return (word: 'Accesa', mood: Mood.ok, value: watts != null && watts > 0 ? '${watts.round()} W' : null);
+  return (word: on, mood: Mood.ok, value: watts != null && watts > 0 ? '${watts.round()} W' : null);
 }
 
 /// Seconda riga di un'uscita nella schermata Casa.
 String channelStatus(DeviceChannel item) {
   final c = item.channel;
-  if (!item.device.online) return 'Non risponde';
+  if (!item.device.online) return item.device.problem?.word ?? 'Non risponde';
+  if (c.problem case final problem?) return problem.word;
   if (c.isCover) {
     final p = c.position;
     switch (c.state) {
@@ -170,10 +180,11 @@ String channelStatus(DeviceChannel item) {
     if (p == null) return c.state == 'open' ? 'Aperta' : (c.state == 'closed' ? 'Chiusa' : 'Ferma');
     return p >= 100 ? 'Aperta' : (p <= 0 ? 'Chiusa' : 'Ferma al $p%');
   }
-  if (!c.isOn) return 'Spenta';
-  if (c.isDimmer) return 'Accesa al ${c.brightness ?? 100}%';
+  final (on, off) = _onOff(c);
+  if (!c.isOn) return off;
+  if (c.isDimmer) return '$on al ${c.brightness ?? 100}%';
   final watts = c.power;
-  return watts != null && watts > 0 ? 'Accesa · ${watts.round()} W' : 'Accesa';
+  return watts != null && watts > 0 ? '$on · ${watts.round()} W' : on;
 }
 
 /// Seconda riga di una stanza: quante luci sono accese, o la tapparella.

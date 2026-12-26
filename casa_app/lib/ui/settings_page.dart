@@ -205,7 +205,7 @@ class _DeviceCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!device.online) const Flexible(child: CasaBadge(label: 'Non risponde', mood: Mood.danger)),
+                if (!device.online) Flexible(child: CasaBadge(label: device.problem?.word ?? 'Non risponde', mood: Mood.danger)),
               ],
             ),
           ),
@@ -216,9 +216,9 @@ class _DeviceCard extends StatelessWidget {
               child: Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: 'Non risponde. ', style: c.text(TextScale.sm, weight: FontWeight.w600, color: c.danger.strong)),
-                    const TextSpan(
-                      text: 'Controlla che sia accesa e in rete. Se ha una password, mettila in SHELLY_PASSWORD sul Raspberry.',
+                    TextSpan(text: '${device.problem?.text ?? 'Non risponde'}. ', style: c.text(TextScale.sm, weight: FontWeight.w600, color: c.danger.strong)),
+                    TextSpan(
+                      text: device.problem?.remedy ?? 'Controlla che sia accesa e in rete. Se ha una password, mettila in SHELLY_PASSWORD sul Raspberry.',
                     ),
                   ],
                 ),
@@ -603,6 +603,8 @@ class _AssignSheetState extends ConsumerState<AssignSheet> {
                           camera: HouseCamera.floor,
                           floor: draft.floor,
                           select: drawn,
+                          // scelto l'albero, compare subito nella casa
+                          prepare: draft.room == treeRoom ? const [treeRoom] : const [],
                           background: c.surfaceCard,
                           dark: c.dark,
                           fit: 0.92,

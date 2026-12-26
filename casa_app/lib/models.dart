@@ -1,6 +1,8 @@
 // Dati restituiti da casa-server (/casa/api). Il formato è quello di test/fixtures/*.json,
 // generati dal server vero.
 
+import 'errors.dart';
+
 class Room {
   const Room({required this.id, required this.name, required this.floor});
 
@@ -28,6 +30,7 @@ class Channel {
     this.position,
     this.state,
     this.power,
+    this.problem,
   });
 
   factory Channel.fromJson(Map<String, dynamic> json) => Channel(
@@ -41,6 +44,7 @@ class Channel {
         position: (json['position'] as num?)?.toInt(),
         state: json['state'] as String?,
         power: (json['power'] as num?)?.toDouble(),
+        problem: DeviceProblem.fromJson(json['errore']),
       );
 
   final int id;
@@ -53,6 +57,9 @@ class Channel {
   final int? position;
   final String? state;
   final double? power;
+
+  /// Un guasto che dice la Shelly di questa uscita: troppo calda, troppo carico…
+  final DeviceProblem? problem;
 
   bool get isOn => on ?? false;
   bool get isLight => kind == 'switch' || kind == 'light';
@@ -77,6 +84,7 @@ class Channel {
         position: position,
         state: state,
         power: power,
+        problem: problem,
       );
 }
 
@@ -89,6 +97,7 @@ class Device {
     required this.name,
     required this.online,
     required this.channels,
+    this.problem,
   });
 
   factory Device.fromJson(Map<String, dynamic> json) => Device(
@@ -102,6 +111,7 @@ class Device {
           for (final c in (json['channels'] as List<dynamic>?) ?? const <dynamic>[])
             Channel.fromJson(c as Map<String, dynamic>),
         ],
+        problem: DeviceProblem.fromJson(json['errore']),
       );
 
   final String id;
@@ -111,6 +121,9 @@ class Device {
   final String name;
   final bool online;
   final List<Channel> channels;
+
+  /// Perché non si legge, se il server lo dice.
+  final DeviceProblem? problem;
 
   String get title => name.isNotEmpty ? name : model;
 
@@ -125,6 +138,7 @@ class Device {
         channels: [
           for (final c in channels) c.id == channelId ? c.copyWith(on: on, brightness: brightness) : c,
         ],
+        problem: problem,
       );
 }
 
@@ -247,6 +261,7 @@ class HeatingState {
     this.configured = false,
     this.read = false,
     this.error,
+    this.problem,
     this.thermostats = const [],
     this.scenarios = const [],
     this.base = 17,
@@ -257,6 +272,7 @@ class HeatingState {
         configured: json['configured'] == true,
         read: json['read'] == true,
         error: json['error'] as String?,
+        problem: DeviceProblem.fromJson(json['errore']),
         thermostats: [
           for (final t in (json['thermostats'] as List<dynamic>?) ?? const <dynamic>[]) Thermostat.fromJson(t as Map<String, dynamic>),
         ],
@@ -274,6 +290,9 @@ class HeatingState {
 
   /// L'ultimo errore del cloud di Finder (le letture riprovano da sole).
   final String? error;
+
+  /// Lo stesso errore con che cosa si può fare, se il server lo dice.
+  final DeviceProblem? problem;
   final List<Thermostat> thermostats;
 
   /// Gli scenari nell'ordine del server: dove due scenari a orario si sovrappongono vale l'ultimo.
@@ -288,7 +307,7 @@ class HeatingState {
   /// Il termostato di casa: ce n'è uno.
   Thermostat? get main => thermostats.isEmpty ? null : thermostats.first;
 
-  /// Gli scenari a orario, quelli della settimana.
+  /// Gli scenari a orario, anche quelli spenti con il loro interruttore.
   List<HeatingScenario> get timed => [for (final s in scenarios) if (!s.leave) s];
 
   /// Lo scenario di «Esco di casa», se c'è.
@@ -310,7 +329,7 @@ class HeatingState {
     final now = scheduledAt(day, minute);
     final edges = {
       for (final s in scenarios)
-        if (!s.leave && s.days.contains(day)) ...[s.from, s.to],
+        if (s.enabled && !s.leave && s.days.contains(day)) ...[s.from, s.to],
     }.where((m) => m > minute && m < 1440).toList()
       ..sort();
     for (final m in edges) {
@@ -324,6 +343,7 @@ class HeatingState {
         configured: configured,
         read: read,
         error: error,
+        problem: problem,
         thermostats: thermostats ?? this.thermostats,
         scenarios: scenarios ?? this.scenarios,
         base: base ?? this.base,
@@ -462,6 +482,7 @@ class HeatingScenario {
     this.from = 0,
     this.to = 0,
     this.color,
+    this.enabled = true,
   });
 
   factory HeatingScenario.fromJson(Map<String, dynamic> json) => HeatingScenario(
@@ -474,6 +495,7 @@ class HeatingScenario {
         from: minutesOf(json['dalle'] as String?),
         to: minutesOf(json['alle'] as String?),
         color: (json['colore'] as num?)?.toInt(),
+        enabled: json['attivo'] != false, // un server di prima dell'interruttore non lo dice
       );
 
   final String id, name, icon;
@@ -485,8 +507,14 @@ class HeatingScenario {
   /// Il colore nella settimana: un indice dei colori degli scenari.
   final int? color;
 
+  /// Il suo interruttore: da spento resta nell'elenco, ma il termostato non lo fa.
+  final bool enabled;
+
+  HeatingScenario withEnabled(bool value) =>
+      HeatingScenario(id: id, name: name, icon: icon, temperature: temperature, leave: leave, days: days, from: from, to: to, color: color, enabled: value);
+
   /// Vale il giorno [day] al minuto [minute].
-  bool covers(int day, int minute) => !leave && days.contains(day) && from <= minute && minute < to;
+  bool covers(int day, int minute) => enabled && !leave && days.contains(day) && from <= minute && minute < to;
 
   /// Il corpo per casa-server (nuovo scenario o modifica).
   Map<String, dynamic> toJson() => leave
@@ -689,6 +717,7 @@ class GasState {
     this.configured = false,
     this.read = false,
     this.error,
+    this.problem,
     this.thermostat = 'assente',
     this.threshold,
     this.start,
@@ -717,6 +746,7 @@ class GasState {
       configured: json['configured'] == true,
       read: json['read'] == true,
       error: json['error'] as String?,
+      problem: DeviceProblem.fromJson(json['errore']),
       thermostat: json['termostato'] as String? ?? 'assente',
       threshold: (json['soglia'] as num?)?.toDouble(),
       start: DateTime.tryParse(json['inizio'] as String? ?? ''),
@@ -744,6 +774,7 @@ class GasState {
 
   final bool configured, read, usedComplete, calibrated;
   final String? error;
+  final DeviceProblem? problem;
 
   /// 'ok' se casa-server conta le ore di caldaia, 'fermo' se il termostato non si legge, 'assente'.
   final String thermostat;

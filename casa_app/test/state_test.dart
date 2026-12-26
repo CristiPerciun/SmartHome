@@ -32,7 +32,7 @@ void main() {
       final home = container.read(homeProvider);
       expect(home.loading, isFalse);
       expect(home.error, isNull);
-      expect(home.rooms.length, 14);
+      expect(home.rooms.length, 15);
       expect(home.devices.length, 5);
       // la cucina ha solo la tapparella, che non è automatizzata: niente stanza nella Casa
       expect(container.read(roomGroupsProvider).map((g) => g.room.id), ['autorimessa', 'soggiorno', 'camera-retro']);
@@ -63,7 +63,7 @@ void main() {
       final container = await loaded(server);
       final faretti = channel(container, 'c4dd57000002/1');
       final message = await container.read(homeProvider.notifier).command(faretti, {'on': false}, on: false);
-      expect(message, 'La Shelly "Garage" non risponde');
+      expect(message, 'La Shelly «Garage» non risponde. Controlla che abbia corrente e che sia sul Wi-Fi di casa.');
       expect(channel(container, 'c4dd57000002/1').channel.isOn, isTrue);
       expect(container.read(homeProvider).busy, isEmpty);
     });
@@ -267,7 +267,7 @@ void main() {
       expect(litAttribute(levels), 'camera-retro:0.60,soggiorno:1');
       expect(lightsOn(devices), 2);
       final rooms = [for (final r in (fixture('rooms.json') as Map<String, dynamic>)['rooms'] as List<dynamic>) Room.fromJson(r as Map<String, dynamic>)];
-      expect([for (final r in rooms) floorOf(r)], [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, null]);
+      expect([for (final r in rooms) floorOf(r)], [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, null]);
       final groups = {for (final g in groupByRoom(rooms, devices)) g.room.id: g};
       // la tapparella della cucina non è automatizzata: la cucina non entra tra le stanze della Casa
       expect(groups.containsKey('cucina'), isFalse);

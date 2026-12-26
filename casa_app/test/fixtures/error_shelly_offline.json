@@ -1,3 +1,10 @@
 {
- "detail": "La Shelly \"Garage\" non risponde"
+ "detail": "La Shelly «Garage» non risponde. Controlla che abbia corrente e che sia sul Wi-Fi di casa.",
+ "errore": {
+  "chi": "luce",
+  "tipo": "non_risponde",
+  "testo": "La Shelly «Garage» non risponde",
+  "rimedio": "Controlla che abbia corrente e che sia sul Wi-Fi di casa.",
+  "avviso": false
+ }
 }

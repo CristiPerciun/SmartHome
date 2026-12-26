@@ -38,7 +38,7 @@ String scenarioSummary({
 
 /// Il primo scenario a orario (che non sia [id]) che ha ore in comune con quelle scelte.
 HeatingScenario? overlapping(HeatingState h, {String? id, required Iterable<int> days, required int from, required int to}) =>
-    h.timed.where((s) => s.id != id && s.days.any(days.contains) && from < s.to && to > s.from).firstOrNull;
+    h.timed.where((s) => s.enabled && s.id != id && s.days.any(days.contains) && from < s.to && to > s.from).firstOrNull;
 
 class ScenarioPage extends ConsumerStatefulWidget {
   const ScenarioPage({super.key, this.scenario, this.leave = false});
@@ -130,7 +130,12 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
     }
     Navigator.of(context).maybePop();
     final t = ref.read(heatingProvider).main;
-    showToast(context, _leave ? '«$name» vale quando tocchi «Esco di casa»' : '«$name» è nella settimana: il termostato la riceve entro ${t?.updateMinutes ?? 15} min');
+    showToast(
+      context,
+      _old?.enabled == false
+          ? '«$name» salvato: è spento, vale quando lo riaccendi'
+          : (_leave ? '«$name» vale quando tocchi «Esco di casa»' : '«$name» è nella settimana: il termostato la riceve entro ${t?.updateMinutes ?? 15} min'),
+    );
   }
 
   /// Il primo tocco chiede conferma, il secondo (entro 4 secondi) toglie lo scenario.
@@ -185,7 +190,7 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
         WeekChart(
           bands: [
             for (final s in h.timed)
-              if (s.id != _old?.id) WeekBand(s.days, s.from, s.to, others),
+              if (s.enabled && s.id != _old?.id) WeekBand(s.days, s.from, s.to, others),
             WeekBand(_days.toList(), _from, _to, heatWarm),
           ],
           strongDays: _days,

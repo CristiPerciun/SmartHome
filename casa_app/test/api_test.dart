@@ -28,7 +28,7 @@ void main() {
     final a = api((r) async => jsonResponse(fixture(r.url.path.endsWith('/rooms') ? 'rooms.json' : 'devices.json')));
     final rooms = await a.rooms();
     final devices = await a.devices();
-    expect(rooms.length, 14);
+    expect(rooms.length, 15); // le stanze, la scala, il giardino e l'albero di Natale
     expect(rooms.first.floor, 'Piano terra');
     expect(devices.length, 5);
     final plus2pm = devices.firstWhere((d) => d.id == 'c4dd57000002');
@@ -76,7 +76,7 @@ void main() {
       }
     }
 
-    expect(await failure(jsonResponse(fixture('error_shelly_offline.json'), 502)), '502 false La Shelly "Garage" non risponde');
+    expect(await failure(jsonResponse(fixture('error_shelly_offline.json'), 503)), '503 false La Shelly «Garage» non risponde. Controlla che abbia corrente e che sia sul Wi-Fi di casa.');
     expect(await failure(http.Response('<html>502 Bad Gateway</html>', 502)), '502 false casa-server non risponde sul Raspberry');
     expect(await failure(jsonResponse({'detail': 'Sessione scaduta o chiusa: entra di nuovo'}, 401)),
         '401 true Sessione scaduta o chiusa: entra di nuovo');

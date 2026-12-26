@@ -26,7 +26,10 @@ http.Response jsonResponse(Object? body, [int status = 200]) => http.Response.by
     );
 
 class FakeServer {
-  FakeServer({this.down = false, this.tv, this.heating, this.scenes, this.gas});
+  FakeServer({this.down = false, this.tv, this.heating, this.scenes, this.gas, this.home});
+
+  /// Le Shelly e i problemi della casa come li direbbe GET devices; null: quelli di test/fixtures/devices.json.
+  Map<String, dynamic>? home;
 
   /// Il gas come lo direbbe GET gas; null: un server senza l'account di NeN.
   Map<String, dynamic>? gas;
@@ -81,6 +84,9 @@ class FakeServer {
 
   /// Se non è null, i comandi alle uscite rispondono con questo errore.
   int? commandError;
+
+  /// Se non è null, ogni risposta aspetta che si completi: una rete lenta, con le richieste ancora in viaggio.
+  Completer<void>? hold;
 
   /// La sessione è stata chiusa sul Raspberry (scaduta, password cambiata, «scollega»): 401.
   bool sessionClosed = false;
@@ -149,7 +155,7 @@ class FakeServer {
     Map<String, dynamic>? scenario(String id) => scenari.cast<Map<String, dynamic>>().where((s) => s['id'] == id).firstOrNull;
     final id = call.split('/').length > 2 ? call.split('/')[2] : '';
     final error = heatingError;
-    if (error != null && (call.contains('termostato/scenari') || call == 'POST termostato/base')) {
+    if (error != null && call != 'GET termostato' && call != 'POST termostato/aggiorna') {
       return jsonResponse({'detail': error}, 503);
     }
     switch (call) {
@@ -184,6 +190,10 @@ class FakeServer {
     }
     final s = scenario(id);
     if (s == null) return jsonResponse({'detail': 'Scenario non trovato'}, 404);
+    if (call.endsWith('/attivo')) {
+      s['attivo'] = body?['attivo'];
+      return jsonResponse(h);
+    }
     if (call.startsWith('PATCH termostato/scenari/')) {
       s.addAll(body ?? const {});
       scenari
@@ -251,9 +261,10 @@ class FakeServer {
     final call = '${r.method} $path';
     calls.add(call);
     if (r.body.isNotEmpty) bodies[call] = jsonDecode(r.body);
+    await hold?.future;
     if (down) return http.Response('<html>502 Bad Gateway</html>', 502);
     if (sessionClosed) return jsonResponse({'detail': 'Sessione scaduta o chiusa: entra di nuovo'}, 401);
-    final devices = (fixture('devices.json') as Map<String, dynamic>)['devices'];
+    final devices = (home ?? fixture('devices.json') as Map<String, dynamic>)['devices'];
     if (path == 'tv' || path.startsWith('tv/')) return _tv(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
     if (path == 'termostato' || path.startsWith('termostato/')) {
       return _heating(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
@@ -265,7 +276,7 @@ class FakeServer {
       case 'GET rooms':
         return jsonResponse(fixture('rooms.json'));
       case 'GET devices':
-        return jsonResponse(fixture('devices.json'));
+        return jsonResponse(home ?? fixture('devices.json'));
       case 'POST scenes/all-off':
         return jsonResponse({'turned_off': 2, 'failed': 0, 'devices': devices, 'riscaldamento': ?_leave()});
       case 'POST discover':

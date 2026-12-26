@@ -2,6 +2,7 @@
  "configured": true,
  "read": true,
  "error": null,
+ "errore": null,
  "read_at": 1797238800.0,
  "thermostats": [
   {
@@ -231,7 +232,8 @@
    "quando": "esco",
    "giorni": [],
    "dalle": null,
-   "alle": null
+   "alle": null,
+   "attivo": true
   },
   {
    "id": "mattina",
@@ -248,7 +250,8 @@
     5
    ],
    "dalle": "06:30",
-   "alle": "08:30"
+   "alle": "08:30",
+   "attivo": true
   },
   {
    "id": "sera",
@@ -265,7 +268,8 @@
     5
    ],
    "dalle": "17:30",
-   "alle": "22:30"
+   "alle": "22:30",
+   "attivo": true
   },
   {
    "id": "weekend",
@@ -279,7 +283,8 @@
     7
    ],
    "dalle": "08:00",
-   "alle": "23:00"
+   "alle": "23:00",
+   "attivo": true
   }
  ],
  "base": 17.0,

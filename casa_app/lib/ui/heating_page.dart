@@ -23,7 +23,7 @@ import 'widgets.dart';
 /// alle 22:30.», «Sei fuori casa: …», «Manuale: 21,0° finché non cambi. La settimana è in pausa.».
 String heatingStatus(HeatingState h, DateTime now, {bool sending = false}) {
   final t = h.main;
-  if (t == null) return heatingLine(h, now).$1;
+  if (t == null) return h.problem?.full ?? heatingLine(h, now).$1;
   if (t.stale) return 'Il termostato non si collega ${since(t.lastUpdate, now)}: sono i dati del suo ultimo collegamento.';
   if (h.away case final away?) {
     final what = t.off ? "spento, resta solo l'antigelo" : deg(t.setpoint);
@@ -115,6 +115,12 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
       await _do('manual', () => ref.read(heatingProvider.notifier).command({'temperatura': v}));
       if (mounted && _manual == v) setState(() => _manual = null);
     });
+  }
+
+  /// L'interruttore di uno scenario: si muove subito; se il termostato non lo prende torna com'era, e dice perché.
+  Future<void> _enable(HeatingScenario s, bool on) async {
+    final error = await ref.read(heatingProvider.notifier).enableScenario(s.id, on);
+    if (mounted) showToast(context, error, error: true);
   }
 
   /// − e + della temperatura di base: parte poco dopo l'ultimo tocco, e riscrive la settimana.
@@ -260,6 +266,7 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
   List<Widget> _week(Casa c, HeatingState h, Thermostat t, DateTime now) {
     final paused = h.away != null || t.mode != 'auto';
     final timed = h.timed;
+    final active = [for (final s in timed) if (s.enabled) s];
     Color color(HeatingScenario s) => scenarioColor(s, timed.indexOf(s));
     return [
       const SectionTitle('La settimana'),
@@ -276,21 +283,31 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
         duration: const Duration(milliseconds: 200),
         child: WeekChart(
           bands: [
-            for (final s in timed) WeekBand(s.days, s.from, s.to, _focus == null || _focus == s.id ? color(s) : color(s).withValues(alpha: 0.25)),
+            for (final s in timed)
+              if (s.enabled) WeekBand(s.days, s.from, s.to, _focus == null || _focus == s.id ? color(s) : color(s).withValues(alpha: 0.25)),
           ],
           today: now.weekday,
           nowMinute: now.hour * 60 + now.minute,
-          label: 'La settimana del riscaldamento: ${timed.isEmpty ? 'nessuno scenario' : timed.map((s) => s.name).join(', ')}',
+          label: 'La settimana del riscaldamento: ${active.isEmpty ? 'nessuno scenario' : active.map((s) => s.name).join(', ')}',
         ),
       ),
       const SizedBox(height: 6),
-      if (timed.isEmpty)
+      if (active.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text('Nessuno scenario: tutta la settimana vale la temperatura di base, ${deg(h.base)}.', style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
+          child: Text(
+            '${timed.isEmpty ? 'Nessuno scenario' : 'Scenari tutti spenti'}: tutta la settimana vale la temperatura di base, ${deg(h.base)}.',
+            style: c.text(TextScale.sm, leading: 1.45, color: c.caption),
+          ),
         ),
       for (final s in byWeek(timed))
-        _ScenarioLine(scenario: s, color: color(s), focused: _focus == s.id, onTap: () => setState(() => _focus = _focus == s.id ? null : s.id)),
+        _ScenarioLine(
+          scenario: s,
+          color: color(s),
+          focused: _focus == s.id,
+          onTap: () => setState(() => _focus = _focus == s.id ? null : s.id),
+          onEnabled: (v) => _enable(s, v),
+        ),
       const SizedBox(height: 12),
       CreateScenarioButton(onPressed: () => openScenario(context)),
     ];
@@ -305,11 +322,11 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
       if (s == null)
         CreateScenarioButton(label: 'Scegli cosa fa «Esco di casa»', onPressed: () => openScenario(context, leave: true))
       else
-        _LeaveCard(scenario: s, active: h.away != null),
+        _LeaveCard(scenario: s, active: h.away != null, onEnabled: (v) => _enable(s, v)),
       const SizedBox(height: 8),
       Text(
-        s == null
-            ? 'Senza uno scenario, uscendo il riscaldamento non cambia.'
+        s == null || !s.enabled
+            ? '${s == null ? 'Senza uno scenario' : 'Con lo scenario spento'}, uscendo il riscaldamento non cambia.'
             : 'Con «Esco di casa» la settimana va in pausa e vale questo scenario; con «Entro in casa» la settimana riparte.',
         style: c.text(TextScale.xs, leading: 1.45, color: c.caption),
       ),
@@ -455,15 +472,16 @@ class _ModeCard extends StatelessWidget {
   }
 }
 
-/// Uno scenario della settimana: il suo colore, l'icona, il nome, giorni e ore, la temperatura, e la
-/// matita per cambiarlo. Toccandolo, nella settimana gli altri si fanno tenui.
+/// Uno scenario della settimana: il suo colore, l'icona, il nome, giorni e ore, la temperatura, la matita per
+/// cambiarlo e l'interruttore per accenderlo o spegnerlo. Toccandolo, nella settimana gli altri si fanno tenui.
 class _ScenarioLine extends StatelessWidget {
-  const _ScenarioLine({required this.scenario, required this.color, required this.focused, required this.onTap});
+  const _ScenarioLine({required this.scenario, required this.color, required this.focused, required this.onTap, required this.onEnabled});
 
   final HeatingScenario scenario;
   final Color color;
   final bool focused;
   final VoidCallback onTap;
+  final ValueChanged<bool> onEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -478,49 +496,55 @@ class _ScenarioLine extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: focused,
-              label: '${s.name}: ${whenText(s)}, ${s.temperature == null ? 'spento' : deg(s.temperature)}',
+              label: '${s.name}: ${whenText(s)}, ${s.temperature == null ? 'solo antigelo' : deg(s.temperature)}${s.enabled ? '' : ', spento'}',
               excludeSemantics: true,
               child: InkWell(
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
-                      const SizedBox(width: 10),
-                      Icon(scenarioIcon(s.icon), size: 18, color: c.textStrong),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong)),
-                            Text(whenText(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.caption)),
-                          ],
+                child: AnimatedOpacity(
+                  opacity: s.enabled ? 1 : 0.45,
+                  duration: const Duration(milliseconds: 180),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+                        const SizedBox(width: 10),
+                        Icon(scenarioIcon(s.icon), size: 18, color: c.textStrong),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong)),
+                              Text(whenText(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.caption)),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(shortDeg(s.temperature), style: c.mono(TextScale.base, color: c.textStrong)),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(shortDeg(s.temperature), style: c.mono(TextScale.base, color: c.textStrong)),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
           CasaIconButton(icon: Icons.edit_outlined, tooltip: 'Modifica «${s.name}»', iconSize: 18, onPressed: () => openScenario(context, scenario: s)),
+          CasaSwitch(value: s.enabled, label: 'Scenario «${s.name}»', onChanged: onEnabled),
         ],
       ),
     );
   }
 }
 
-/// Lo scenario di «Esco di casa»: nome e temperatura, e se vale adesso (con il bordo pieno).
+/// Lo scenario di «Esco di casa»: nome e temperatura, se vale adesso (con il bordo pieno) e il suo interruttore.
 class _LeaveCard extends StatelessWidget {
-  const _LeaveCard({required this.scenario, required this.active});
+  const _LeaveCard({required this.scenario, required this.active, required this.onEnabled});
 
   final HeatingScenario scenario;
   final bool active;
+  final ValueChanged<bool> onEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -535,7 +559,7 @@ class _LeaveCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(scenarioIcon(s.icon), size: 20, color: c.textStrong),
+          Icon(scenarioIcon(s.icon), size: 20, color: s.enabled ? c.textStrong : c.textFaint),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -551,13 +575,14 @@ class _LeaveCard extends StatelessWidget {
                   style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong),
                 ),
                 Text(
-                  active ? 'Attivo adesso · finché non tocchi «Entro in casa»' : 'Parte con «Esco di casa» · finché non rientri',
+                  active ? 'Attivo adesso · finché non tocchi «Entro in casa»' : (s.enabled ? 'Parte con «Esco di casa» · finché non rientri' : 'Spento'),
                   style: c.text(TextScale.xs, color: active ? c.textStrong : c.caption),
                 ),
               ],
             ),
           ),
           CasaIconButton(icon: Icons.edit_outlined, tooltip: 'Modifica «${s.name}»', iconSize: 18, onPressed: () => openScenario(context, scenario: s)),
+          CasaSwitch(value: s.enabled, label: 'Scenario «${s.name}»', onChanged: onEnabled),
         ],
       ),
     );

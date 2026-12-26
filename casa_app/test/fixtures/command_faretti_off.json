@@ -6,6 +6,7 @@
   "model": "SNSW-102P16EU",
   "name": "Soggiorno",
   "online": true,
+  "errore": null,
   "channels": [
    {
     "id": 0,
@@ -17,7 +18,8 @@
     "state": null,
     "power": 0.0,
     "label": "Lampadario",
-    "room": null
+    "room": null,
+    "errore": null
    },
    {
     "id": 1,
@@ -29,7 +31,8 @@
     "state": null,
     "power": 42.5,
     "label": "Faretti",
-    "room": "soggiorno"
+    "room": "soggiorno",
+    "errore": null
    }
   ]
  }

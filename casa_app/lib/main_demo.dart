@@ -97,6 +97,7 @@ class DemoHouse {
       ('scala', 'Scala', 'Piano terra'),
       ('cucina', 'Cucina', 'Primo piano'),
       ('soggiorno', 'Soggiorno', 'Primo piano'),
+      ('albero', 'Albero di Natale', 'Primo piano'),
       ('portico', 'Portico', 'Primo piano'),
       ('camera-fronte', 'Camera sul fronte', 'Secondo piano'),
       ('bagno-p2', 'Bagno', 'Secondo piano'),
@@ -113,6 +114,9 @@ class DemoHouse {
     _device('c4dd57000002', 'Soggiorno', 'SNSW-102P16EU', 2, 22, [
       _channel(0, 'switch', 'Lampadario', null),
       _channel(1, 'switch', 'Faretti', 'soggiorno', on: true, power: 42.5),
+    ]),
+    _device('c4dd57000010', 'Presa albero', 'SNSW-102P16EU', 2, 31, [
+      _channel(0, 'switch', 'Albero di Natale', 'albero', on: true, power: 6.9),
     ]),
     _device('c4dd57000006', 'Cucina', 'SNSW-001P16EU', 2, 26, [_channel(0, 'switch', 'Luce cucina', 'cucina')]),
     _device('c4dd57000003', 'Camera retro', 'SNDM-0013US', 2, 23, [
@@ -219,7 +223,7 @@ class DemoHouse {
           if (body['label'] case final String label when label.isNotEmpty) ch['label'] = label;
           return _json({'device': device});
         }
-        if (device['online'] != true) return _json({'detail': 'La Shelly "${device['name']}" non risponde'}, 503);
+        if (device['online'] != true) return _json({'detail': 'La Shelly «${device['name']}» non risponde'}, 503);
         _set(ch, on: body['on'] as bool?, brightness: body['brightness'] as int?);
         return _json({'device': device});
     }

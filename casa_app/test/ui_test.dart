@@ -10,6 +10,7 @@ import 'package:casa_app/ui/arrival_sheet.dart';
 import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/home_page.dart';
 import 'package:casa_app/ui/house_3d.dart';
+import 'package:casa_app/ui/settings_page.dart';
 import 'package:casa_app/ui/side_menu.dart';
 import 'package:casa_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
@@ -71,7 +72,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('LUNEDÌ 14 DICEMBRE'), findsOneWidget);
-      expect(find.text('1 Shelly non risponde'), findsOneWidget); // «Stato»: il Portico
+      expect(find.text('La Shelly «Portico» chiede la password'), findsOneWidget); // «Stato»: il Portico
       expect(find.text('Luci accese'), findsOneWidget);
       expect(find.text('Soggiorno · Camera sul retro'), findsOneWidget);
       expect(find.text('2 / 3'), findsOneWidget); // accese su quelle delle stanze
@@ -84,7 +85,7 @@ void main() {
       // larga quanto loro e alta uguale; a destra «Luci accese», alta quanto le due righe
       Rect card(String text) => tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(Material)).first);
       final leave = tester.getRect(actionOf('Esco di casa')), arrive = tester.getRect(actionOf('Entro in casa'));
-      final status = card('1 Shelly non risponde'), lights = card('Luci accese');
+      final status = card('La Shelly «Portico» chiede la password'), lights = card('Luci accese');
       void same(double actual, double expected, String what) => expect(actual, moreOrLessEquals(expected), reason: what);
       same(arrive.top, leave.top, 'Entro accanto a Esco');
       same(arrive.width, leave.width, 'Entro larga come Esco');
@@ -138,7 +139,7 @@ void main() {
       expect(find.text('Faretti'), findsNothing);
       expect(find.text('Secondo piano'), findsOneWidget);
       expect(actionOf('Esco di casa'), findsNothing);
-      expect(find.text('1 Shelly non risponde'), findsNothing);
+      expect(find.text('La Shelly «Portico» chiede la password'), findsNothing);
       final house = tester.widget<House3D>(find.byType(House3D));
       expect((house.camera, house.floor, house.labels), (HouseCamera.floor, 2, true));
       // cambiando scheda la tela della casa non cambia misura (si svuoterebbe e per un attimo sarebbe nera):
@@ -492,9 +493,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Shelly Soggiorno · uscita 1'), findsOneWidget);
     expect(find.text('Tocca la stanza dove si trova la luce'), findsOneWidget);
-    // Scala, Giardino e «Nessuna stanza» sono pillole affiancate, non righe intere
-    expect(tester.getTopLeft(find.text('Giardino')).dy, tester.getTopLeft(find.text('Scala')).dy);
-    expect(tester.getTopLeft(find.text('Giardino')).dx, greaterThan(tester.getTopRight(find.text('Scala')).dx));
+    // Scala, Albero di Natale, Giardino e «Nessuna stanza» sono pillole affiancate, non righe intere
+    expect(tester.getTopLeft(find.text('Albero di Natale')).dy, tester.getTopLeft(find.text('Scala')).dy);
+    expect(tester.getTopLeft(find.text('Albero di Natale')).dx, greaterThan(tester.getTopRight(find.text('Scala')).dx));
+
+    // scelto l'albero, compare nella casa del foglio, al suo piano
+    House3D sheetHouse() => tester.widget<House3D>(find.descendant(of: find.byType(AssignSheet), matching: find.byType(House3D)));
+    expect(sheetHouse().prepare, isEmpty);
+    await tester.tap(find.text('Albero di Natale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Albero di Natale · Primo piano'), findsOneWidget);
+    expect(sheetHouse().prepare, ['albero']);
+    expect((sheetHouse().floor, sheetHouse().select), (1, null));
 
     await tester.tap(find.text('Giardino'));
     await tester.pumpAndSettle();

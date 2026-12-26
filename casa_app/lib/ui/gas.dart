@@ -277,7 +277,7 @@ class GasPage extends ConsumerWidget {
 
     if (!g.read || g.used == null) {
       children.add(_Note(
-        text: g.error ?? 'Leggo i consumi da NeN…',
+        text: g.problem?.full ?? g.error ?? 'Leggo i consumi da NeN…',
         alert: g.error != null,
       ));
     } else {
@@ -849,7 +849,7 @@ class _ScenarioCosts extends ConsumerWidget {
     final c = Casa.of(context);
     final h = ref.watch(heatingProvider);
     if (!h.configured) return const SizedBox.shrink();
-    final timed = h.timed;
+    final timed = [for (final s in h.timed) if (s.enabled) s];
     String cost(String id) => g.costs[id] != null ? '≈ ${smcText(g.costs[id]!, digits: 1)}' : '—';
     final t = g.threshold, p = g.projected;
     final tip = switch (g.verdict) {

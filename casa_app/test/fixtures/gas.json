@@ -2,6 +2,7 @@
  "configured": true,
  "read": true,
  "error": null,
+ "errore": null,
  "read_at": 1797238800.0,
  "termostato": "ok",
  "soglia": 520.0,
