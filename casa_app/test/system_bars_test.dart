@@ -100,6 +100,13 @@ void main() {
     expect(withSystemBars(none, EdgeInsets.zero), same(none));
   });
 
+  test('web/index.html: l\'app lasciata aperta sa la sua versione, e la build da pubblicare gliela scrive', () {
+    final html = File('web/index.html').readAsStringSync(), build = File('tool/pages.sh').readAsStringSync();
+    expect('name="casa-versione" content="prova"'.allMatches(html).length, 1);
+    expect(html, contains("fetch('./', { cache: 'no-store' })"));
+    expect(build, contains('casa-versione')); // se cambia il nome di qua, cambia anche di là
+  });
+
   test('web/index.html: i colori del tema prima che parta l\'app (scuro senza una scelta), e niente black-translucent', () {
     final html = File('web/index.html').readAsStringSync();
     expect(html, contains("var bg = dark ? '${cssHex(dark)}' : '${cssHex(light)}';"));

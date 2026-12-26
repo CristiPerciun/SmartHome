@@ -11,6 +11,8 @@
        d'avvio cambierebbe misura di colpo. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <meta name="description" content="Le luci di casa (Shelly), anche fuori casa.">
+  <!-- La versione dell'app: la scrive tool/pages.sh a ogni build da pubblicare (vedi lo script in fondo) -->
+  <meta name="casa-versione" content="prova">
   <!-- Il colore della barra del telefono, come lo sfondo del tema scelto: lo mettono lo script qui
        sotto e poi l'app (ui/system_bars.dart). Lo usano Android e i vecchi iOS. -->
   <meta name="theme-color" content="#141311">
@@ -160,6 +162,35 @@
       }
       window.addEventListener('flutter-first-frame', via);
       setTimeout(via, 15000);
+    })();
+  </script>
+  <script>
+    // L'app lasciata aperta, sul PC o sul telefono, resta al codice di quando è stata aperta. Quando torna in vista, e
+    // ogni mezz'ora se nessuno la tocca, guarda se sul server c'è un'altra versione e si ricarica. Prima rinfresca i
+    // file che il browser tiene da parte, se no ripartirebbe con quelli vecchi; una volta sola per versione.
+    (function () {
+      var nome = /name="casa-versione" content="([^"]+)"/;
+      var mia = document.querySelector('meta[name="casa-versione"]').content;
+      var guardata = 0, tocco = Date.now(), lavoro = false;
+      function gia(v, scrivi) {
+        try { if (scrivi) sessionStorage.setItem('casa.versione', v); return sessionStorage.getItem('casa.versione') === v; } catch (e) { return !scrivi; }
+      }
+      function guarda() {
+        if (lavoro || document.visibilityState !== 'visible' || Date.now() - guardata < 60000) return;
+        guardata = Date.now();
+        lavoro = true;
+        fetch('./', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+          var nuova = (nome.exec(t) || [])[1];
+          if (!nuova || nuova === mia || gia(nuova)) return;
+          return Promise.all(['main.dart.js', 'flutter_bootstrap.js', 'casa3d.js'].map(function (f) {
+            return fetch(f, { cache: 'reload' }).then(function (r) { if (!r.ok) throw r; return r.blob(); });
+          })).then(function () { if (gia(nuova, true)) location.reload(); });
+        }).catch(function () {}).then(function () { lavoro = false; }); // senza rete, o a metà di un aggiornamento: la prossima volta
+      }
+      document.addEventListener('visibilitychange', guarda);
+      window.addEventListener('pageshow', guarda);
+      ['pointerdown', 'keydown'].forEach(function (e) { window.addEventListener(e, function () { tocco = Date.now(); }, true); });
+      setInterval(function () { if (Date.now() - tocco > 60000) guarda(); }, 30 * 60000);
     })();
   </script>
   <!-- La casa 3D: copia di design/casa3d/dist/casa3d.js, espone window.Casa3D -->

@@ -8,6 +8,9 @@ set -e
 api=${1:?"serve l'indirizzo di casa-server, per esempio https://<il-tuo-dominio>/casa/api/"}
 cd "$(dirname "$0")/.."
 MSYS_NO_PATHCONV=1 flutter build web --release --base-href /SmartHome/ --dart-define=CASA_API="$api" -o build/pages
+# la versione nella pagina: un'app lasciata aperta la confronta e si ricarica da sola (web/index.html)
+sed -i "s/name=\"casa-versione\" content=\"prova\"/name=\"casa-versione\" content=\"$(date +%Y%m%d-%H%M%S)\"/" build/pages/index.html
+grep -q 'content="prova"' build/pages/index.html && { echo "la versione non è entrata in index.html"; exit 1; }
 cd ..
 test -f docs/.nojekyll || touch docs/.nojekyll
 find docs -mindepth 1 -maxdepth 1 ! -name .nojekyll -exec rm -rf {} +

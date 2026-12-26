@@ -93,7 +93,7 @@ scp -r build/web <utente>@<ip-del-raspberry>:sv_home/smart-home-sv/
 
 ### 3. Primo uso
 
-1. Apri `https://<il-tuo-dominio>/casa/` ed entra con l'email e la password scelte durante l'installazione. Il telefono resta collegato: la password non la chiede più, finché non esci.
+1. Apri `https://<il-tuo-dominio>/casa/` ed entra con l'email e la password scelte durante l'installazione. Il telefono resta collegato: la password non la chiede più, finché non esci. Quando esce una versione nuova dell'app, quella lasciata aperta si ricarica da sola appena torna in vista.
 2. Tocca il profilo in alto a destra: la pagina scivola a sinistra e a destra compare il menu con **Impostazioni** (l'ingranaggio) e il tema (sole o luna); un tocco sulla pagina lo richiude. In Impostazioni trovi tutte le Shelly che il server ha visto: tocca ogni uscita, scegli la stanza sul modello 3D e, se vuoi, cambiale nome.
 3. Torna a **Casa** con la freccia in alto. Dall'alto trovi:
    - «Casa» con la data e il profilo, che apre il menu laterale con Impostazioni e il tema;
