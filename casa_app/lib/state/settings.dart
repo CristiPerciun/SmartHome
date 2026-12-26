@@ -69,21 +69,20 @@ class ArrivalNotifier extends Notifier<List<String>> {
 
 final arrivalProvider = NotifierProvider<ArrivalNotifier, List<String>>(ArrivalNotifier.new);
 
-/// La velocità del puntatore della TV sul touchpad: quanti punti di dito fanno una freccia. Meno punti,
-/// più frecce per lo stesso gesto, e il puntatore corre di più.
+/// La velocità del puntatore della TV sul touchpad: di quanto si sposta, sullo schermo largo 1920, per ogni punto di
+/// dito mosso piano (più il dito corre, più va lontano: pointerGain in tv_pointer.dart).
 enum PointerSpeed {
-  slow('lenta', 'Lenta', 18),
-  medium('media', 'Media', 12),
-  fast('veloce', 'Veloce', 7);
+  slow('lenta', 'Lenta', 1),
+  medium('media', 'Media', 1.8),
+  fast('veloce', 'Veloce', 3);
 
-  const PointerSpeed(this.word, this.label, this.step);
+  const PointerSpeed(this.word, this.label, this.gain);
 
   /// Come resta scritta nelle preferenze.
   final String word;
   final String label;
 
-  /// I punti di dito per una freccia.
-  final double step;
+  final double gain;
 }
 
 class PointerSpeedNotifier extends Notifier<PointerSpeed> {

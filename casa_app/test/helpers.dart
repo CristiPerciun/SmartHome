@@ -41,6 +41,12 @@ class FakeServer {
   /// Se non è null, rileggere NeN risponde con questo errore (503).
   String? gasError;
 
+  /// Gli Smc per scenario ricevuti da POST gas/simulazione.
+  final simulated = <Map<String, dynamic>>[];
+
+  /// Il dito sul touchpad: quello che riceve POST tv/puntatore.
+  final pointer = <Map<String, dynamic>>[];
+
   /// Le scene come le direbbe GET scenes; null: un server di prima delle scene (404).
   Map<String, dynamic>? scenes;
 
@@ -132,6 +138,9 @@ class FakeServer {
           tv['app'] = {'netflix': 'Netflix', 'youtube': 'YouTube'}[app];
         }
         return jsonResponse(tv);
+      case 'POST tv/puntatore':
+        pointer.add(body!);
+        return jsonResponse({'ok': true});
       case 'POST tv/abbina':
         return jsonResponse({'ok': true});
       case 'POST tv/abbina/codice':
@@ -283,6 +292,20 @@ class FakeServer {
         return jsonResponse({'found': 5, 'devices': devices});
       case 'GET gas':
         return jsonResponse(gas ?? {'configured': false});
+      case 'POST gas/simulazione':
+        final error = gasError;
+        if (error != null) return jsonResponse({'detail': error}, 503);
+        final smc = (jsonDecode(r.body) as Map<String, dynamic>)['smc'] as Map<String, dynamic>;
+        simulated.add(smc);
+        final proposed = {for (final s in consumi()['simulazione'] as List<dynamic>) (s as Map<String, dynamic>)['id']: s};
+        gas = {
+          ...gas!,
+          'simulazione': [
+            for (final s in gas!['simulazione'] as List<dynamic>)
+              if (!smc.containsKey((s as Map<String, dynamic>)['id'])) s else {...s, 'smc': smc[s['id']] ?? proposed[s['id']]!['smc'], 'scelto': smc[s['id']] != null},
+          ],
+        };
+        return jsonResponse(gas);
       case 'POST gas/aggiorna':
         final error = gasError;
         return error != null ? jsonResponse({'detail': error}, 503) : jsonResponse(gas);

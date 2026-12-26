@@ -128,6 +128,11 @@ class CasaApi {
   /// {'cancella': 2, 'testo': 'ni'} (prima cancella, poi scrive nel campo attivo della TV).
   Future<TvState> tvCommand(Map<String, dynamic> body) async => _read('POST', 'tv', TvState.fromJson, body);
 
+  /// Il puntatore del browser della TV: {'x': 12.5, 'y': -3} lo sposta, {'clic': true} clicca dov'è.
+  Future<void> tvPointer(Map<String, dynamic> body) async {
+    await _send('POST', 'tv/puntatore', body);
+  }
+
   /// Il gas: i mesi di NeN, la stima e la previsione. 404 vuol dire un server senza gas: allora
   /// l'app non lo mostra.
   Future<GasState> gas() async {
@@ -141,6 +146,9 @@ class CasaApi {
 
   /// Fa rileggere subito NeN al server.
   Future<GasState> gasRefresh() async => _read('POST', 'gas/aggiorna', GasState.fromJson);
+
+  /// La simulazione: quanti Smc al mese dare agli scenari indicati; null torna alla proposta.
+  Future<GasState> gasSimulate(Map<String, double?> smc) async => _read('POST', 'gas/simulazione', GasState.fromJson, {'smc': smc});
 
   /// La TV mostra sullo schermo il codice per abbinarla.
   Future<void> tvPairStart() async {

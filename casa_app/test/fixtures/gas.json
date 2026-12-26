@@ -11,7 +11,7 @@
  "oggi": "2026-12-14",
  "usati": 176.0,
  "usati_completi": true,
- "previsti": 511.4,
+ "previsti": 508.0,
  "verdetto": "linea",
  "ritmo": 3.0,
  "ritmo_piano": 3.0,
@@ -60,31 +60,31 @@
   },
   {
    "mese": "2026-12",
-   "smc": 92.7,
+   "smc": 92.1,
    "fonte": "app",
    "finora": 40.0
   },
   {
    "mese": "2027-01",
-   "smc": 99.7,
+   "smc": 98.7,
    "fonte": "previsione",
    "finora": null
   },
   {
    "mese": "2027-02",
-   "smc": 80.8,
+   "smc": 80.1,
    "fonte": "previsione",
    "finora": null
   },
   {
    "mese": "2027-03",
-   "smc": 65.2,
+   "smc": 64.5,
    "fonte": "previsione",
    "finora": null
   },
   {
    "mese": "2027-04",
-   "smc": 37.0,
+   "smc": 36.6,
    "fonte": "previsione",
    "finora": null
   }
@@ -173,107 +173,107 @@
    "smc": 0.92,
    "ore": 1.44,
    "tipo": "oggi",
-   "previsto": 2.67
+   "previsto": 2.46
   },
   {
    "giorno": "2026-12-15",
-   "smc": 3.0,
+   "smc": 2.98,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-16",
-   "smc": 3.0,
+   "smc": 3.3,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-17",
-   "smc": 3.0,
+   "smc": 2.49,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-18",
-   "smc": 3.0,
+   "smc": 2.81,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-19",
-   "smc": 3.0,
+   "smc": 3.14,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-20",
-   "smc": 3.0,
+   "smc": 3.47,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-21",
-   "smc": 3.0,
+   "smc": 2.65,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-22",
-   "smc": 3.0,
+   "smc": 2.98,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-23",
-   "smc": 3.0,
+   "smc": 3.3,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-24",
-   "smc": 3.0,
+   "smc": 2.49,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-25",
-   "smc": 3.0,
+   "smc": 2.81,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-26",
-   "smc": 3.0,
+   "smc": 3.14,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-27",
-   "smc": 3.0,
+   "smc": 3.47,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-28",
-   "smc": 3.0,
+   "smc": 2.65,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-29",
-   "smc": 3.0,
+   "smc": 2.97,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-30",
-   "smc": 3.0,
+   "smc": 2.97,
    "ore": null,
    "tipo": "previsione"
   },
   {
    "giorno": "2026-12-31",
-   "smc": 3.0,
+   "smc": 2.97,
    "ore": null,
    "tipo": "previsione"
   }
@@ -298,6 +298,108 @@
   {
    "id": "base",
    "smc_giorno": 0.97
+  }
+ ],
+ "tempo": {
+  "smc_ora": 0.566,
+  "meteo": true,
+  "oggi": {
+   "restano": 179,
+   "usati": 86,
+   "smc": 1.7,
+   "fino": "2026-12-14"
+  },
+  "settimana": {
+   "restano": 2020,
+   "usati": 86,
+   "smc": 19.1,
+   "fino": "2026-12-20"
+  },
+  "mese": {
+   "restano": 5293,
+   "usati": 3884,
+   "smc": 49.9,
+   "fino": "2026-12-31"
+  },
+  "anno": {
+   "restano": 32874,
+   "smc": 310.1,
+   "fino": "2027-04-30"
+  },
+  "giorni": [
+   {
+    "giorno": "2026-12-14",
+    "minuti": 265,
+    "fuori": 5.2
+   },
+   {
+    "giorno": "2026-12-15",
+    "minuti": 301,
+    "fuori": 3.2
+   },
+   {
+    "giorno": "2026-12-16",
+    "minuti": 337,
+    "fuori": 1.2
+   },
+   {
+    "giorno": "2026-12-17",
+    "minuti": 247,
+    "fuori": 6.2
+   },
+   {
+    "giorno": "2026-12-18",
+    "minuti": 283,
+    "fuori": 4.2
+   },
+   {
+    "giorno": "2026-12-19",
+    "minuti": 319,
+    "fuori": 2.2
+   },
+   {
+    "giorno": "2026-12-20",
+    "minuti": 355,
+    "fuori": 0.2
+   }
+  ],
+  "base": 209.9,
+  "volte": 3.529,
+  "massimo_mese": 87.9,
+  "contato": true
+ },
+ "simulazione": [
+  {
+   "id": "mattina",
+   "giorni": 23,
+   "minuti": 120,
+   "massimo": 26.0,
+   "smc": 8.7,
+   "scelto": false
+  },
+  {
+   "id": "sera",
+   "giorni": 23,
+   "minuti": 300,
+   "massimo": 65.1,
+   "smc": 21.8,
+   "scelto": false
+  },
+  {
+   "id": "weekend",
+   "giorni": 8,
+   "minuti": 900,
+   "massimo": 67.9,
+   "smc": 22.8,
+   "scelto": false
+  },
+  {
+   "id": "base",
+   "giorni": 31,
+   "minuti": 896,
+   "massimo": 262.1,
+   "smc": 30.1,
+   "scelto": false
   }
  ],
  "stima": {

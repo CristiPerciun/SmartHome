@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models.dart';
+import '../state/gas.dart';
 import '../state/heating.dart';
 import '../state/view.dart';
 import '../theme.dart';
@@ -105,6 +106,95 @@ String whenText(HeatingScenario s) => s.leave ? 'Con «Esco di casa»' : '${days
 
 /// La temperatura di uno scenario in breve: «21°», «20,5°», «Spento».
 String shortDeg(double? v) => v == null ? 'Spento' : (v == v.roundToDouble() ? '${v.toInt()}°' : deg(v));
+
+/// Un tempo di caldaia accesa: «49 min», «2 h 49 min», «5 h»; da cento ore in su bastano le ore, «198 h».
+String boilerText(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  if (minutes >= 6000 || minutes % 60 == 0) return '${(minutes / 60).round()} h';
+  return '${minutes ~/ 60} h ${_two(minutes % 60)} min';
+}
+
+/// «venerdì».
+String dayName(DateTime d) => _dayNames[d.weekday - 1];
+
+/// Il tempo di oggi: quanta parte se ne è già usata; ambra se se ne è usata di più.
+class TimeBar extends StatelessWidget {
+  const TimeBar({super.key, required this.span});
+
+  final HeatingSpan span;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final whole = span.used + span.left;
+    final share = span.left < 0 ? 1.0 : (whole > 0 ? span.used / whole : 0.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 8,
+        child: ColoredBox(
+          color: c.surfaceCard,
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: share.clamp(0.0, 1.0),
+            child: ColoredBox(color: span.left < 0 ? c.warn.base : c.info.base),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nella carta «Riscaldamento»: per quanto si può ancora accendere oggi, e quanto ne resta nel mese e in tutto.
+class _TimeLeft extends StatelessWidget {
+  const _TimeLeft({required this.time});
+
+  final HeatingTime time;
+
+  /// «Oggi puoi accenderlo ancora per», e il tempo; o di quanto si è andati oltre.
+  static (String, String) words(HeatingTime time) => time.today.left < 0
+      ? ('Oggi più della sua parte', '${boilerText(-time.today.left)} in più')
+      : ('Oggi puoi accenderlo${time.today.used > 0 ? ' ancora' : ''} per', boilerText(time.today.left));
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final (title, value) = words(time);
+    final month = time.month.until, end = time.total.until;
+    Widget row(String label, HeatingSpan s) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, leading: 1.35, color: c.caption))),
+              const SizedBox(width: 12),
+              Text(s.left < 0 ? 'finito' : boilerText(s.left), style: c.mono(TextScale.base, leading: 1.35, color: s.left < 0 ? c.warn.strong : c.textStrong)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 12), color: c.divider),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: Text(title, style: c.text(TextScale.sm, leading: 1.35, color: c.textStrong))),
+            const SizedBox(width: 12),
+            Text(value, style: c.mono(22, leading: 1.1, color: time.today.left < 0 ? c.warn.strong : c.textStrong)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TimeBar(span: time.today),
+        const SizedBox(height: 4),
+        if (month != null && month != end) row('Budget di ${_months[month.month - 1]}, fino al ${month.day}', time.month),
+        row(end != null ? 'In tutto, fino al ${end.day == 1 ? '1°' : end.day} ${_months[end.month - 1]}' : 'In tutto', time.total),
+      ],
+    );
+  }
+}
 
 /// L'icona del termostato: la fiamma quando scalda, spento, senza collegamento, o il termometro.
 IconData thermostatIcon(Thermostat? t) {
@@ -253,7 +343,8 @@ class _ThermostatRowState extends ConsumerState<ThermostatRow> {
 }
 
 /// «Riscaldamento» nella scheda Casa, larga sotto le altre carte: l'icona, lo scenario di adesso o il modo con
-/// la temperatura voluta, e quella di adesso grande. Toccandola in un punto qualsiasi si apre la pagina.
+/// la temperatura voluta, e quella di adesso grande; sotto, se il server conosce il contratto del gas, per quanto si può
+/// ancora accendere. Toccandola in un punto qualsiasi si apre la pagina.
 class HeatingTile extends ConsumerWidget {
   const HeatingTile({super.key});
 
@@ -264,6 +355,7 @@ class HeatingTile extends ConsumerWidget {
     if (!h.configured) return const SizedBox.shrink();
     final t = h.main;
     final now = ref.watch(clockProvider)();
+    final time = ref.watch(gasProvider.select((g) => g.time));
     final String line;
     var alert = false;
     if (t == null || t.stale || t.pending) {
@@ -281,7 +373,8 @@ class HeatingTile extends ConsumerWidget {
     }
     return Semantics(
       button: true,
-      label: 'Riscaldamento: ${t == null || t.stale ? '' : 'adesso ${deg(t.temperature)}, '}$line',
+      label: 'Riscaldamento: ${t == null || t.stale ? '' : 'adesso ${deg(t.temperature)}, '}$line'
+          '${time == null ? '' : '. ${_TimeLeft.words(time).$1} ${_TimeLeft.words(time).$2}'}',
       child: Material(
         color: c.surfaceKpi,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -291,24 +384,31 @@ class HeatingTile extends ConsumerWidget {
           child: ExcludeSemantics(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  HeatingIconButton(thermostat: t, size: 48, button: false),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Riscaldamento', style: c.display(TextScale.md, weight: FontWeight.w600, leading: 1.3, tracking: -0.01)),
-                        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, leading: 1.35, color: alert ? c.danger.strong : c.caption)),
-                      ],
-                    ),
+                  Row(
+                    children: [
+                      HeatingIconButton(thermostat: t, size: 48, button: false),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Riscaldamento', style: c.display(TextScale.md, weight: FontWeight.w600, leading: 1.3, tracking: -0.01)),
+                            Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.sm, leading: 1.35, color: alert ? c.danger.strong : c.caption)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        t == null || t.stale ? '—' : deg(t.temperature),
+                        style: c.mono(TextScale.x2l, leading: 1, color: t == null || t.stale ? c.textFaint : c.textStrong),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text(
-                    t == null || t.stale ? '—' : deg(t.temperature),
-                    style: c.mono(TextScale.x2l, leading: 1, color: t == null || t.stale ? c.textFaint : c.textStrong),
-                  ),
+                  if (time != null) _TimeLeft(time: time),
                 ],
               ),
             ),

@@ -1,14 +1,16 @@
-// Il gas di casa: la carta nella scheda Casa e la sua pagina, la versione A delle bozze «Gas · consumi e
-// contratto» (tutto in una pagina): il verdetto contro la soglia del contratto NeN, il ritmo, il mese in
-// corso giorno per giorno, l'anno mese per mese e quanto costano gli scenari del riscaldamento.
+// Il gas di casa: la carta nella scheda del primo piano e la sua pagina. Prima per quanto si può ancora scaldare (oggi,
+// la settimana, il mese, tutto il contratto e i prossimi giorni: bozze «Gas · il tempo che resta»), poi il verdetto contro
+// la soglia del contratto NeN e il ritmo, la prova con gli Smc di ogni scenario, il mese giorno per giorno e l'anno.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models.dart';
 import '../state/gas.dart';
 import '../state/heating.dart';
+import '../state/view.dart';
 import '../theme.dart';
 import 'heating.dart';
 import 'widgets.dart';
@@ -147,7 +149,7 @@ class GasBar extends StatelessWidget {
   }
 }
 
-/// La carta «Gas» nella scheda Casa: quanto se ne è usato contro la soglia, il verdetto e la barra.
+/// La carta «Gas» nella scheda del primo piano: quanto se ne è usato contro la soglia, il verdetto e la barra.
 /// Si apre la pagina del gas.
 class GasTile extends ConsumerWidget {
   const GasTile({super.key});
@@ -281,14 +283,20 @@ class GasPage extends ConsumerWidget {
         alert: g.error != null,
       ));
     } else {
+      final now = ref.watch(clockProvider)(), today = DateTime(now.year, now.month, now.day);
       children.addAll([
+        if (g.time case final time?) ...[
+          _TimeCard(time: time, today: today),
+          if (time.days.length > 1) ...[const SizedBox(height: 28), _NextDays(time: time, today: today)],
+          const SizedBox(height: 28),
+        ],
         _VerdictCard(g: g),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
         _RateCard(g: g),
+        _Simulation(g: g),
         if (g.current != null) ...[const SizedBox(height: 28), _MonthSection(g: g, month: g.current!)],
         const SizedBox(height: 28),
         _YearSection(g: g),
-        _ScenarioCosts(g: g),
         const SizedBox(height: 24),
         Text(_footer(g), style: c.text(TextScale.xs, leading: 1.45, color: c.caption)),
       ]);
@@ -328,6 +336,7 @@ class GasPage extends ConsumerWidget {
     if (g.kw != null) {
       parts.add('potenza media della caldaia ${smcText(g.kw!, digits: 1)} kW${g.calibrated ? ', tarata sui mesi di NeN' : ', da tarare su un mese di NeN'}');
     }
+    if (g.time != null) parts.add('il tempo che resta è quello che manca alla soglia, tolte acqua calda e cucina, diviso fra i giorni secondo il freddo previsto');
     if (g.yearBefore) parts.add('la previsione segue per metà il clima medio e per metà il tuo anno scorso');
     return '${parts.join(' · ')}. Tira giù per rileggere NeN.';
   }
@@ -631,34 +640,34 @@ class _DayBars extends StatelessWidget {
   }
 }
 
-/// Una barra: piena, piena fino a [filled] (il resto tratteggiato), tratteggiata o a righe.
+/// Una barra: piena, piena fino a [filled] (il resto tratteggiato, o del colore [rest]), tratteggiata o a righe.
 class _Bar extends StatelessWidget {
-  const _Bar({required this.height, this.fill, this.filled = 1, this.dashed, this.hatch, this.radius = 2});
+  const _Bar({required this.height, this.fill, this.filled = 1, this.dashed, this.hatch, this.rest, this.radius = 2});
 
   final double height;
-  final Color? fill, dashed, hatch;
-  final double filled;
-  final double radius;
+  final Color? fill, dashed, hatch, rest;
+  final double filled, radius;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: height,
-      child: CustomPaint(painter: _BarPainter(fill: fill, filled: filled.clamp(0.0, 1.0), dashed: dashed, hatch: hatch, radius: radius)),
+      child: CustomPaint(painter: _BarPainter(fill: fill, filled: filled.clamp(0.0, 1.0), dashed: dashed, hatch: hatch, rest: rest, radius: radius), size: Size.infinite),
     );
   }
 }
 
 class _BarPainter extends CustomPainter {
-  _BarPainter({this.fill, this.filled = 1, this.dashed, this.hatch, this.radius = 2});
+  _BarPainter({this.fill, this.filled = 1, this.dashed, this.hatch, this.rest, this.radius = 2});
 
-  final Color? fill, dashed, hatch;
+  final Color? fill, dashed, hatch, rest;
   final double filled, radius;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(math.min(radius, size.width / 2)));
+    if (rest != null) canvas.drawRRect(rrect, Paint()..color = rest!);
     if (dashed != null) {
       final paint = Paint()
         ..color = dashed!
@@ -695,7 +704,7 @@ class _BarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) => old.fill != fill || old.filled != filled || old.dashed != dashed || old.hatch != hatch;
+  bool shouldRepaint(_BarPainter old) => old.fill != fill || old.filled != filled || old.dashed != dashed || old.hatch != hatch || old.rest != rest;
 }
 
 /// L'anno del contratto, mese per mese, con da dove viene ogni numero.
@@ -838,33 +847,375 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// Quanto costa al giorno ogni scenario del riscaldamento, e un consiglio; poi il tasto per cambiarli.
-class _ScenarioCosts extends ConsumerWidget {
-  const _ScenarioCosts({required this.g});
+/// La carta in cima alla pagina: per quanto si può ancora accendere il riscaldamento oggi, e poi la settimana, il mese e
+/// tutto il contratto.
+class _TimeCard extends StatelessWidget {
+  const _TimeCard({required this.time, required this.today});
+
+  final HeatingTime time;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final d = time.today;
+    final over = d.left < 0, whole = d.used + d.left;
+    Widget row(String name, String until, HeatingSpan s) {
+      final spent = s.left < 0;
+      return Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: c.divider))),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong, leading: 1.3)),
+                  Text(until, style: c.text(TextScale.xs, color: c.caption, leading: 1.4)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(boilerText(s.left.abs()), style: c.mono(TextScale.md, color: spent ? c.warn.strong : c.textStrong, leading: 1.3)),
+                Text(spent ? 'in più' : '${smcText(s.smc, digits: s.smc < 100 ? 1 : 0)} Smc', style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption, leading: 1.4)),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final week = time.week.until, month = time.month.until, end = time.total.until;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            over ? 'Oggi hai già acceso il riscaldamento più della parte di oggi' : 'Oggi puoi accendere il riscaldamento${d.used > 0 ? ' ancora' : ''} per',
+            style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong, leading: 1.35),
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(over ? '${boilerText(-d.left)} in più' : boilerText(d.left), style: c.mono(44, leading: 1, color: over ? c.warn.strong : c.textStrong)),
+          ),
+          const SizedBox(height: 12),
+          TimeBar(span: d),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(children: [
+              if (!time.counted) const TextSpan(text: 'circa '),
+              TextSpan(text: boilerText(d.used), style: c.mono(TextScale.xs, color: c.textStrong)),
+              TextSpan(text: d.used == 0 ? ' di caldaia fatti oggi' : ' già fatti oggi'),
+              if (whole > 0) ...[
+                const TextSpan(text: ', su '),
+                TextSpan(text: boilerText(whole), style: c.mono(TextScale.xs, color: c.textStrong)),
+              ],
+              if (over) const TextSpan(text: '. Si tolgono un po’ ai prossimi giorni.'),
+            ]),
+            style: c.text(TextScale.xs, color: c.caption, leading: 1.4),
+          ),
+          const SizedBox(height: 12),
+          if (week != null && week.isAfter(today)) row('Questa settimana', 'fino a ${week.weekday == 7 ? 'domenica' : dayName(week)} ${week.day}', time.week),
+          if (month != null && month.isAfter(today) && month != end) row(_capital(_monthNames[month.month - 1]), 'fino al ${month.day}', time.month),
+          row('In tutto', end != null ? 'fino al ${dayMonth(end)}' : 'fino a fine contratto', time.total),
+        ],
+      ),
+    );
+  }
+}
+
+/// I prossimi sette giorni: quanto tocca a ognuno e quanti gradi farà fuori.
+class _NextDays extends StatelessWidget {
+  const _NextDays({required this.time, required this.today});
+
+  final HeatingTime time;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final top = math.max(1, time.days.fold<int>(0, (a, d) => math.max(a, d.minutes)));
+    String short(int m) => m < 60 ? '$m min' : '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(c, 'I prossimi giorni', time.weather ? 'Più fa freddo fuori, più tempo tocca a quel giorno.' : 'Le temperature previste non ci sono: vale il freddo medio del mese.'),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, d) in time.days.indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Semantics(
+                    container: true,
+                    label: '${i == 0 ? 'Oggi' : _capital(dayName(d.day))}: ${boilerText(d.minutes)}${d.outside == null ? '' : ', fuori ${d.outside!.round()} gradi'}',
+                    child: ExcludeSemantics(
+                      child: Column(
+                        children: [
+                          FittedBox(fit: BoxFit.scaleDown, child: Text(short(d.minutes), style: c.mono(TextScale.xs, color: c.textStrong))),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            height: 84,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: _Bar(
+                                height: math.max(3, d.minutes / top * 84),
+                                fill: c.info.base,
+                                filled: i == 0 && d.minutes > 0 ? (time.today.used / d.minutes).clamp(0.0, 1.0) : 0,
+                                rest: c.info.base.withValues(alpha: 0.42),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            i == 0 ? 'Oggi' : _capital(dayName(d.day)).substring(0, 3),
+                            maxLines: 1,
+                            style: c.text(TextScale.xs, weight: i == 0 ? FontWeight.w700 : FontWeight.w400, color: i == 0 ? c.textStrong : c.caption, leading: 1.3),
+                          ),
+                          if (time.weather) Text(d.outside == null ? '—' : '${d.outside!.round()}°', style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption, leading: 1.4)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// La prova: quanti Smc al mese dare a ogni scenario, quanta caldaia fanno e dove si arriva a fine contratto. I numeri
+/// restano sul server, uguali per tutti i telefoni; il termostato non cambia.
+class _Simulation extends ConsumerStatefulWidget {
+  const _Simulation({required this.g});
 
   final GasState g;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Simulation> createState() => _SimulationState();
+}
+
+class _SimulationState extends ConsumerState<_Simulation> {
+  /// Quello che si sta cambiando: vale finché il server non l'ha preso.
+  final _mine = <String, double>{};
+  int _saving = 0;
+
+  double _smc(ScenarioShare s) => _mine[s.id] ?? s.smc;
+
+  void _set(ScenarioShare s, double v) => setState(() => _mine[s.id] = v.clamp(0, s.max).toDouble());
+
+  Future<void> _save(Map<String, double?> smc) async {
+    final turn = ++_saving;
+    final error = await ref.read(gasProvider.notifier).simulate(smc);
+    if (!mounted) return;
+    if (turn == _saving) setState(_mine.clear); // se intanto si è cambiato altro, vale quello
+    if (error != null) showToast(context, error, error: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final c = Casa.of(context);
+    final g = widget.g, time = g.time;
     final h = ref.watch(heatingProvider);
     if (!h.configured) return const SizedBox.shrink();
-    final timed = [for (final s in h.timed) if (s.enabled) s];
-    String cost(String id) => g.costs[id] != null ? '≈ ${smcText(g.costs[id]!, digits: 1)}' : '—';
-    final t = g.threshold, p = g.projected;
-    final tip = switch (g.verdict) {
-      'ridurre' => 'Ogni grado in meno vale circa il 7% del gas del riscaldamento.',
-      'margine' => 'Ogni grado in più costa circa il 7% del gas del riscaldamento: ci sta nel margine.',
-      'linea' when t != null && p != null => 'Restano circa ${smcText(math.max(0, t - p))} Smc di margine: tieni gli scenari come sono.',
-      _ => null,
-    };
-    Widget row({required Color color, required String name, required String temp, required String when, required String value}) => Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.divider))),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
+    final change = CasaButton(
+      label: 'Cambia gli scenari nel riscaldamento',
+      icon: Icons.local_fire_department_rounded,
+      expand: true,
+      onPressed: () => openHeating(context),
+    );
+    if (time == null || time.times == null || time.limit == null || g.shares.isEmpty || g.threshold == null) {
+      return Padding(padding: const EdgeInsets.only(top: 28), child: change);
+    }
+    final total = g.shares.fold<double>(0, (a, s) => a + _smc(s));
+    final limit = time.limit!, threshold = g.threshold!.round();
+    final end = (time.base + time.times! * total).round();
+    final over = total > limit + 0.1;
+    final endMonth = g.end != null ? 'fine ${_monthNames[g.end!.month - 1]}' : 'fine contratto';
+    final month = _monthNames[(time.month.until ?? DateTime.now()).month - 1];
+    final hours = (total / time.perHour * 60).round();
+    final gap = over && end > threshold
+        ? ': ${end - threshold} di troppo'
+        : threshold - end >= 1
+            ? ': ne avanzano ${threshold - end}'
+            : ', giusto alla soglia';
+    final names = {for (final s in h.timed) s.id: s};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 28),
+        _heading(c, 'Quanto gas a ogni scenario', 'Gli Smc in un mese freddo come $month. È una prova: il termostato non cambia.'),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(width: 12, height: 12, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text(
+                      over ? 'Troppo per il contratto' : 'Ci sta nel contratto',
+                      style: c.text(TextScale.base, weight: FontWeight.w600, color: over ? c.warn.strong : c.textStrong, leading: 1.3),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text.rich(TextSpan(children: [
+                    TextSpan(text: smcText(total, digits: 1), style: c.mono(24, leading: 1, color: over ? c.warn.strong : c.textStrong)),
+                    TextSpan(text: ' / ${smcText(limit, digits: 1)}', style: c.mono(TextScale.sm, weight: FontWeight.w400, color: c.caption)),
+                  ])),
+                ],
+              ),
+              const SizedBox(height: 10),
+              GasBar(used: over ? limit : total, projected: over ? total : null, threshold: math.max(limit, 0.1), height: 10),
+              const SizedBox(height: 8),
+              Text(
+                'Così a $endMonth arrivi a circa $end Smc su $threshold$gap. Sono ${boilerText(hours)} di caldaia in un mese, ${boilerText((hours / 31).round())} al giorno.',
+                style: c.text(TextScale.sm, leading: 1.45, color: c.textBody),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        for (final (i, s) in g.shares.indexed)
+          _ShareRow(
+            key: ValueKey('quota-${s.id}'),
+            color: s.id == 'base' || names[s.id] == null ? c.borderStrong : scenarioColor(names[s.id]!, i),
+            name: s.id == 'base' ? 'Base' : names[s.id]?.name ?? 'Scenario',
+            temperature: s.id == 'base' ? shortDeg(h.base) : shortDeg(names[s.id]?.temperature),
+            when: s.id == 'base' ? 'Nelle altre ore' : (names[s.id] == null ? '' : whenText(names[s.id]!)),
+            share: s,
+            smc: _smc(s),
+            perHour: time.perHour,
+            limit: limit,
+            now: g.costs[s.id],
+            onChanged: (v) => _set(s, v),
+            onDone: (v) {
+              _set(s, v);
+              _save({s.id: _smc(s)});
+            },
+          ),
+        const SizedBox(height: 12),
+        if (g.shares.any((s) => s.chosen) || _mine.isNotEmpty) ...[
+          CasaButton(label: 'Torna alla proposta', icon: Icons.restart_alt_rounded, expand: true, onPressed: () => _save({for (final s in g.shares) s.id: null})),
+          const SizedBox(height: 10),
+        ],
+        change,
+      ],
+    );
+  }
+}
+
+/// Uno scenario nella prova: il suo numero di Smc, da scrivere o da trascinare, e quanta caldaia al giorno fa.
+class _ShareRow extends StatefulWidget {
+  const _ShareRow({
+    super.key,
+    required this.color,
+    required this.name,
+    required this.temperature,
+    required this.when,
+    required this.share,
+    required this.smc,
+    required this.perHour,
+    required this.limit,
+    required this.now,
+    required this.onChanged,
+    required this.onDone,
+  });
+
+  final Color color;
+  final String name, temperature, when;
+  final ScenarioShare share;
+  final double smc, perHour, limit;
+
+  /// Quanto usa adesso in un giorno in cui comanda, se si sa.
+  final double? now;
+  final ValueChanged<double> onChanged, onDone;
+
+  @override
+  State<_ShareRow> createState() => _ShareRowState();
+}
+
+class _ShareRowState extends State<_ShareRow> {
+  final _focus = FocusNode();
+  late final _text = TextEditingController(text: smcText(widget.smc, digits: 1));
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (_focus.hasFocus) {
+        _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+      } else {
+        _write();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_ShareRow old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus) _text.text = smcText(widget.smc, digits: 1);
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  /// Quello che si è scritto: se non è un numero torna com'era.
+  void _write() {
+    final v = double.tryParse(_text.text.trim().replaceAll(',', '.'));
+    if (v == null || (v - widget.smc).abs() < 0.05) {
+      _text.text = smcText(widget.smc, digits: 1);
+    } else {
+      widget.onDone(v);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final s = widget.share;
+    final never = s.days == 0 || s.max <= 0;
+    // il cursore arriva un po' oltre quello che starebbe nel contratto: una base che comanda tutto il giorno
+    // potrebbe usarne molti di più, ma il cursore diventerebbe impossibile da regolare
+    final top = math.max(0.5, math.min(s.max, math.max(widget.limit, widget.smc) * 1.2));
+    final each = never ? 0 : (widget.smc / widget.perHour * 60 / s.days).round();
+    final caption = never
+        ? 'In questo mese non comanda mai'
+        : '${boilerText(each)} di caldaia al giorno, su ${boilerText(s.minutes)}'
+            '${s.chosen && widget.now != null ? ' · ora ne usa ${smcText(widget.now! * s.days, digits: 1)}' : ''}';
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.divider))),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(width: 12, height: 12, decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(3))),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -872,37 +1223,107 @@ class _ScenarioCosts extends ConsumerWidget {
                   children: [
                     Text.rich(
                       TextSpan(children: [
-                        TextSpan(text: '$name · '),
-                        TextSpan(text: temp, style: c.mono(TextScale.base, color: c.textStrong)),
+                        TextSpan(text: '${widget.name} · '),
+                        TextSpan(text: widget.temperature, style: c.mono(TextScale.base, color: c.textStrong)),
                       ]),
                       style: c.text(TextScale.base, weight: FontWeight.w600, color: c.textStrong, leading: 1.3),
                     ),
-                    Text(when, style: c.text(TextScale.xs, color: c.caption, leading: 1.4)),
+                    Text(widget.when, style: c.text(TextScale.xs, color: c.caption, leading: 1.4)),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(value, style: c.mono(TextScale.base, color: value == '—' ? c.textFaint : c.textStrong)),
+              SizedBox(
+                width: 104,
+                child: TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  enabled: !never,
+                  textAlign: TextAlign.end,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]')), LengthLimitingTextInputFormatter(6)],
+                  style: c.mono(TextScale.md, color: never ? c.textFaint : c.textStrong),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    suffixText: ' Smc',
+                    suffixStyle: c.text(TextScale.xs, color: c.caption),
+                    semanticCounterText: '',
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c.borderStrong)),
+                    disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c.border)),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: c.ring, width: 2)),
+                  ),
+                  onSubmitted: (_) => _focus.unfocus(),
+                ),
+              ),
             ],
           ),
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 28),
-        _heading(c, 'Quanto costano gli scenari', 'Smc al giorno, dalle ore di caldaia delle ultime due settimane.'),
-        const SizedBox(height: 8),
-        for (final (i, s) in timed.indexed)
-          row(color: scenarioColor(s, i), name: s.name, temp: s.temperature == null ? 'spento' : deg(s.temperature), when: whenText(s), value: cost(s.id)),
-        row(color: c.borderStrong, name: 'Base', temp: deg(h.base), when: 'Nelle altre ore', value: cost('base')),
-        const SizedBox(height: 10),
-        if (g.costs.isEmpty)
-          Text('I costi arrivano dopo cinque giorni interi di ore di caldaia contate dal termostato.', style: c.text(TextScale.sm, leading: 1.45, color: c.caption))
-        else if (tip != null)
-          Text(tip, style: c.text(TextScale.sm, leading: 1.45, color: c.textStrong)),
-        const SizedBox(height: 12),
-        CasaButton(label: 'Cambia gli scenari nel riscaldamento', icon: Icons.local_fire_department_rounded, expand: true, onPressed: () => openHeating(context)),
-      ],
+          if (!never)
+            SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 8,
+                activeTrackColor: c.info.base,
+                inactiveTrackColor: c.trackOff,
+                thumbColor: c.info.base,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11, elevation: 1, pressedElevation: 2),
+                trackShape: const _FullTrack(),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                overlayColor: c.ring.withValues(alpha: 0.18),
+              ),
+              child: Slider(
+                value: widget.smc.clamp(0, top).toDouble(),
+                max: top,
+                semanticFormatterCallback: (v) => '${widget.name}: ${smcText(v, digits: 1)} Smc al mese',
+                onChangeStart: (_) => _focus.unfocus(),
+                onChanged: (v) => widget.onChanged((v * 2).round() / 2),
+                onChangeEnd: (v) => widget.onDone((v * 2).round() / 2),
+              ),
+            ),
+          Text(caption, style: c.text(TextScale.xs, color: c.caption, leading: 1.4)),
+        ],
+      ),
     );
   }
 }
+
+/// La traccia del cursore larga quanto la riga: agli estremi il pallino arriva a filo del testo sopra e sotto.
+class _FullTrack extends SliderTrackShape with BaseSliderTrackShape {
+  const _FullTrack();
+
+  static const _thumb = 11.0;
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final height = sliderTheme.trackHeight ?? 8;
+    return Rect.fromLTWH(offset.dx + _thumb, offset.dy + (parentBox.size.height - height) / 2, parentBox.size.width - 2 * _thumb, height);
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final track = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme);
+    final whole = Rect.fromLTRB(track.left - _thumb, track.top, track.right + _thumb, track.bottom);
+    final round = Radius.circular(whole.height / 2);
+    context.canvas
+      ..drawRRect(RRect.fromRectAndRadius(whole, round), Paint()..color = sliderTheme.inactiveTrackColor!)
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(whole.left, whole.top, thumbCenter.dx, whole.bottom), round), Paint()..color = sliderTheme.activeTrackColor!);
+  }
+}
+

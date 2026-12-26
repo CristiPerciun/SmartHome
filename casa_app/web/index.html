@@ -46,26 +46,26 @@
     :root { --casa-bg: #141311; }
     html, body { margin: 0; background-color: var(--casa-bg); }
 
-    /* L'animazione d'avvio (il filmato «Casa · animazione d'avvio» di Claude Motion, con gli stessi tempi): la casa
-       dell'icona compare dallo sfocato, la finestra si accende, il nome si posa; poi il segno si apre verso l'app.
-       Movimento a molla senza rimbalzi, come le animazioni di sistema di Apple; il nome nel carattere di sistema
-       (SF Pro su iPhone). Tutto in CSS: transform, opacità e sfocatura girano sul compositore, anche mentre il
-       telefono compila l'app. Lo script in fondo alla pagina la toglie quando Flutter ha disegnato. */
+    /* L'animazione d'avvio (il filmato «Casa · animazione d'avvio» di Claude Motion, con gli stessi tempi ma senza il
+       nome): la casa dell'icona compare dallo sfocato, la finestra si accende; poi il segno si apre verso l'app.
+       Movimento a molla senza rimbalzi, come le animazioni di sistema di Apple. Tutto in CSS: transform, opacità e
+       sfocatura girano sul compositore, anche mentre il telefono compila l'app. Lo script in fondo alla pagina la
+       toglie quando Flutter ha disegnato. */
     #casa-avvio {
       position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center;
       background: var(--casa-bg); --box: min(59vw, 36vh, 340px);
-      --avvio-casa: #373634; --avvio-nome: #f1eee9; --avvio-alone: 1;
+      --avvio-casa: #373634; --avvio-alone: 1;
       /* la molla: smorzamento critico, risposta pari a 2/3 della durata */
       --avvio-molla: linear(0, .002 .7%, .018 2.2%, .059 4.1%, .127 6.5%, .22 9.3%, .33 12.5%, .445 16%, .557 19.8%,
         .659 23.9%, .746 28.3%, .817 33%, .872 37.9%, .913 43.1%, .942 48.5%, .963 54.2%, .977 60.1%, .986 66.2%,
         .992 72.5%, .995 79.1%, .997 85.9%, .998 92.8%, 1);
       transition: opacity .45s cubic-bezier(.645, .045, .355, 1) .15s;
     }
-    html[data-casa-tema="chiaro"] #casa-avvio { --avvio-casa: #141311; --avvio-nome: #141311; --avvio-alone: .784; }
+    html[data-casa-tema="chiaro"] #casa-avvio { --avvio-casa: #141311; --avvio-alone: .784; }
     #casa-avvio.via { opacity: 0; pointer-events: none; }
-    #casa-avvio .posto { position: relative; width: var(--box); height: calc(var(--box) * 1.048); transform: translateY(calc(var(--box) * -.1)); }
+    #casa-avvio .posto { position: relative; width: var(--box); height: var(--box); }
     #casa-avvio .segno {
-      position: absolute; inset: 0; transform-origin: 50% 59.4%;
+      position: absolute; inset: 0; transform-origin: 50% 60.5%; /* la finestra */
       transition: transform .5s cubic-bezier(.55, .055, .675, .19), opacity .5s cubic-bezier(.645, .045, .355, 1), filter .5s cubic-bezier(.55, .055, .675, .19);
     }
     #casa-avvio.via .segno { transform: scale(1.12); opacity: 0; filter: blur(calc(var(--box) * .0156)); }
@@ -79,12 +79,6 @@
     #casa-avvio .respiro, #casa-avvio .alone { transform-box: fill-box; transform-origin: center; }
     #casa-avvio .alone { animation: avvio-alone 1.05s .82s both; animation-timing-function: var(--avvio-molla); }
     #casa-avvio .respiro { animation: avvio-respiro 2.8s ease-in-out 1.5s infinite; }
-    #casa-avvio .nome-o { position: absolute; left: -50%; right: -50%; top: calc(var(--box) * .897); animation: avvio-appare .3s linear 1.08s both; }
-    #casa-avvio .nome {
-      margin: 0; text-align: center; color: var(--avvio-nome); letter-spacing: -.02em;
-      font: 700 calc(var(--box) * .1437)/1.05 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, system-ui, sans-serif;
-      animation: avvio-nome .9s 1.08s both; animation-timing-function: var(--avvio-molla);
-    }
     @keyframes avvio-appare { from { opacity: 0; } }
     @keyframes avvio-casa {
       from { transform: translateY(calc(var(--box) * .028)) scale(.86); filter: blur(calc(var(--box) * .0219)); }
@@ -92,10 +86,6 @@
     }
     @keyframes avvio-alone { from { opacity: 0; transform: scale(.7); } }
     @keyframes avvio-respiro { 0%, 50%, 100% { transform: scale(1); opacity: 1; } 25% { transform: scale(1.018); } 75% { transform: scale(.982); opacity: .94; } }
-    @keyframes avvio-nome {
-      from { transform: translateY(calc(var(--box) * .028)) scale(.96); filter: blur(calc(var(--box) * .0125)); }
-      to { transform: none; filter: blur(0); }
-    }
     /* Riduci movimento (iOS e Android): il segno è già fermo e alla fine sfuma soltanto. */
     @media (prefers-reduced-motion: reduce) {
       #casa-avvio *, #casa-avvio *::before { animation: none !important; }
@@ -141,17 +131,16 @@
           <path class="montanti" d="M512 534V686M436 610H588"/>
         </g>
       </svg></div></div>
-      <div class="nome-o"><p class="nome">Casa</p></div>
     </div></div>
   </div>
   <script>
-    // Toglie l'animazione d'avvio quando Flutter ha disegnato il primo fotogramma e il nome si è posato (1,8 s;
+    // Toglie l'animazione d'avvio quando Flutter ha disegnato il primo fotogramma e la finestra si è accesa (1,4 s;
     // con Riduci movimento 0,6 s): il segno si apre verso l'app e il fondo sfuma. Senza l'evento, dopo 15 s.
     (function () {
       var avvio = document.getElementById('casa-avvio');
       if (!avvio) return;
       var inizio = performance.now(), fatto = false;
-      var minimo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 600 : 1800;
+      var minimo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 600 : 1400;
       function via() {
         if (fatto) return;
         fatto = true;

@@ -106,6 +106,17 @@ class TvNotifier extends Notifier<TvState> {
     }
   }
 
+  /// Il puntatore del browser: uno spostamento o un clic (tv_pointer.dart). Il messaggio d'errore, o null. Lo stato
+  /// della TV non cambia, e la pagina non si ridisegna a ogni passo del dito.
+  Future<String?> pointer(Map<String, dynamic> body) async {
+    try {
+      await ref.read(apiProvider).tvPointer(body);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   /// Fa comparire sulla TV il codice per abbinarla: il messaggio d'errore, o null.
   Future<String?> pairStart() async {
     try {

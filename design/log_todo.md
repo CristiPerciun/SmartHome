@@ -117,6 +117,13 @@
      - Con la sala accesa la pietra si schiarisce così com'è, pavimento e gradini insieme: prima il pavimento diventava arancione. Misurati di sera vicino alla scala: pavimento 84,41,31, gradini 92,42,31.
      - Da lontano i grani si fondono (mipmap ammorbidite), così la casa in movimento non sfarfalla: quota di pixel che cambia tra due fotogrammi, al massimo 8,8% di giorno (prima 10,1%) e 6,0% di sera (come prima). Primo fotogramma 0%, tempo di costruzione uguale (125 ms, prima 129).
      - Bozza sul canvas della casa 3D, pagina «Albero di Natale» (https://claude.ai/artifact/PsZB2Jb8G63oAfYAczeeJX). Le inquadrature di prima sono rimaste identiche (confronto delle posizioni della telecamera, prima e dopo).
+19. **Per quanto si può ancora scaldare, «Led Cucina», touchpad** (26/12). Bozze sul canvas del termostato, pagina «Gas · il tempo che resta» (https://claude.ai/artifact/WnKh6s5vne1ivMs7qP8SDR#page-tempo): costruita la A.
+   - **La carta «Riscaldamento» in Casa** dice per quanto si può ancora accendere oggi, e sotto quanto resta nel mese e fino a fine contratto. Oltre la parte di oggi, in ambra e di quanto. Il conto lo fa casa-server (`gas.py`): quello che manca alla soglia, diviso fra tutti i giorni secondo il freddo previsto.
+   - **La carta «Gas»** sta nel Primo piano, sotto il termostato. La sua pagina comincia dal tempo che resta (oggi, settimana, mese, in tutto) e dai prossimi sette giorni con i gradi fuori.
+   - **La prova con gli Smc.** A ogni scenario si danno gli Smc al mese, scrivendoli o con il cursore: sotto, quanta caldaia al giorno fanno; sopra, il totale contro il massimo per stare nel contratto e dove si arriva a fine anno. Prende il posto dell'elenco dei costi.
+   - **Un «Led Cucina» solo:** le due uscite della stessa Shelly si uniscono sul server (`"con"` in `devices.json`), l'app vede un interruttore.
+   - **L'avvio senza la scritta «Casa»:** resta la casa con la finestra che si accende, al centro, e dura 0,4 secondi in meno.
+   - **Il touchpad della TV** manda di quanto si è spostato il dito, non più raffiche di frecce: il server tiene premuta la freccia finché il puntatore non ha fatto quella strada (`puntatore.py`). Provato con un dito simulato e una TV finta: la freccia parte dopo 17–50 millesimi di secondo.
 
 ## File
 

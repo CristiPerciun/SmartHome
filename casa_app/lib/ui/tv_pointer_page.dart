@@ -1,22 +1,17 @@
-// Il puntatore del browser della TV: un touchpad a tutto schermo. Il telecomando non ha il mouse e il
-// puntatore si muove solo con le frecce: il dito diventa frecce, una per ogni tratto percorso (più corto
-// con «Veloce»), mandate a raffiche mentre il dito si muove. Un tocco breve è il clic (OK); «Tastiera»
-// apre il foglio per scrivere senza lasciare il touchpad.
-import 'dart:math' as math;
-
+// Il puntatore del browser della TV: un touchpad a tutto schermo. Il dito manda i suoi spostamenti a casa-server
+// (state/tv_pointer.dart), che li fa fare al puntatore tenendo premute le frecce. Un tocco breve è il clic;
+// «Tastiera» apre il foglio per scrivere senza lasciare il touchpad.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/settings.dart';
 import '../state/tv.dart';
+import '../state/tv_pointer.dart';
 import '../theme.dart';
 import 'tv_page.dart';
 import 'widgets.dart';
 
 void openTvPointer(BuildContext context) => Navigator.of(context).push(riseRoute<void>((_) => const TvPointerPage()));
-
-/// Al più tante frecce per comando: il server ne accetta 60.
-const _burst = 60;
 
 class TvPointerPage extends ConsumerStatefulWidget {
   const TvPointerPage({super.key});
@@ -27,42 +22,29 @@ class TvPointerPage extends ConsumerStatefulWidget {
 
 class _TvPointerPageState extends ConsumerState<TvPointerPage> {
   late final TvNotifier _tv;
-
-  /// I comandi partono uno dopo l'altro, nell'ordine: un clic arriva dopo le frecce che lo precedono.
-  Future<void> _queue = Future.value();
-
-  /// La raffica di frecce che non è ancora partita: le frecce nuove si aggiungono a questa, così mentre
-  /// un comando viaggia il dito non ne mette in fila cento.
-  List<String>? _open;
+  late final PointerLink _link;
 
   @override
   void initState() {
     super.initState();
     _tv = ref.read(tvProvider.notifier);
+    _link = PointerLink(_tv.pointer, onError: _say);
   }
 
-  void _enqueue(Map<String, dynamic> Function() body) {
-    _queue = _queue.then((_) async {
-      final error = await _tv.command(body());
-      if (error != null && mounted) showToast(context, error, error: true);
-    });
+  @override
+  void dispose() {
+    _link.close();
+    super.dispose();
   }
 
-  void _arrow(String key) {
-    final open = _open;
-    if (open != null && open.length < _burst) {
-      open.add(key);
-      return;
-    }
-    final batch = [key];
-    _open = batch;
-    _enqueue(() {
-      if (identical(_open, batch)) _open = null; // partita: le prossime frecce in una raffica nuova
-      return {'tasti': batch};
-    });
+  void _say(String error) {
+    if (mounted) showToast(context, error, error: true);
   }
 
-  void _press(String key) => _enqueue(() => {'tasto': key});
+  Future<void> _press(String key) async {
+    final error = await _tv.command({'tasto': key});
+    if (error != null) _say(error);
+  }
 
   Future<void> _openKeyboard() => showModalBottomSheet<void>(
         context: context,
@@ -108,7 +90,9 @@ class _TvPointerPageState extends ConsumerState<TvPointerPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              Expanded(child: _Touchpad(enabled: ready, step: speed.step, onArrow: _arrow, onTap: () => _press('ok'))),
+              Expanded(
+                child: _Touchpad(enabled: ready, gain: speed.gain, onMove: _link.move, onTap: _link.click),
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -129,7 +113,7 @@ class _TvPointerPageState extends ConsumerState<TvPointerPage> {
                   Expanded(child: CasaButton(label: 'Indietro', size: ButtonSize.lg, expand: true, onPressed: ready ? () => _press('indietro') : null)),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: CasaButton(label: 'Clic', kind: ButtonKind.primary, size: ButtonSize.lg, expand: true, onPressed: ready ? () => _press('ok') : null),
+                    child: CasaButton(label: 'Clic', kind: ButtonKind.primary, size: ButtonSize.lg, expand: true, onPressed: ready ? _link.click : null),
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: CasaButton(label: 'Tastiera', size: ButtonSize.lg, expand: true, onPressed: ready ? _openKeyboard : null)),
@@ -144,15 +128,14 @@ class _TvPointerPageState extends ConsumerState<TvPointerPage> {
   }
 }
 
-/// La zona dove il dito muove il puntatore. Il dito che si sposta di [step] punti in orizzontale o in
-/// verticale fa una freccia (prima l'asse dove si è mosso di più, così in diagonale si alternano); un
-/// tocco breve, senza frecce, è il clic.
+/// La zona dove il dito muove il puntatore: [onMove] riceve quanto si deve spostare sulla TV, più del dito quando il
+/// dito corre ([pointerGain] con [gain]). Un tocco breve, senza spostamenti, è il clic; conta un dito alla volta.
 class _Touchpad extends StatefulWidget {
-  const _Touchpad({required this.enabled, required this.step, required this.onArrow, required this.onTap});
+  const _Touchpad({required this.enabled, required this.gain, required this.onMove, required this.onTap});
 
   final bool enabled;
-  final double step;
-  final ValueChanged<String> onArrow;
+  final double gain;
+  final ValueChanged<Offset> onMove;
   final VoidCallback onTap;
 
   @override
@@ -160,73 +143,62 @@ class _Touchpad extends StatefulWidget {
 }
 
 class _TouchpadState extends State<_Touchpad> {
-  static const _tapSlop = 10.0;
+  /// Fin qui il dito sta solo toccando: il puntatore resta dov'è, così un clic non lo sposta.
+  static const _tapSlop = 6.0;
   static const _tapTime = Duration(milliseconds: 350);
 
-  /// Il dito che muove il puntatore: un dito solo, gli altri non contano.
-  int? _pointer;
-  Offset? _finger;
+  /// Il dito che muove il puntatore, e dov'è.
+  int? _finger;
+  Offset _at = Offset.zero;
+  bool _moving = false;
 
-  /// Il tratto non ancora diventato una freccia.
-  Offset _carry = Offset.zero;
-  double _travel = 0;
-  bool _arrows = false;
-  Duration _downAt = Duration.zero;
+  /// Il tratto fatto prima di muoversi davvero.
+  Offset _start = Offset.zero;
+  double _velocity = 0;
+  Duration _downAt = Duration.zero, _movedAt = Duration.zero;
 
   void _down(PointerDownEvent e) {
-    if (!widget.enabled || _pointer != null) return;
-    _pointer = e.pointer;
-    _carry = Offset.zero;
-    _travel = 0;
-    _arrows = false;
-    _downAt = e.timeStamp;
-    setState(() => _finger = e.localPosition);
+    if (!widget.enabled || _finger != null) return;
+    _moving = false;
+    _start = Offset.zero;
+    _velocity = 0;
+    _downAt = _movedAt = e.timeStamp;
+    setState(() {
+      _finger = e.pointer;
+      _at = e.localPosition;
+    });
   }
 
   void _move(PointerMoveEvent e) {
-    if (e.pointer != _pointer) return;
-    _travel += e.delta.distance;
-    _carry += e.delta;
-    final step = widget.step;
-    while (true) {
-      final ax = _carry.dx.abs(), ay = _carry.dy.abs();
-      if (math.max(ax, ay) < step) break;
-      _arrows = true;
-      if (ax >= ay) {
-        widget.onArrow(_carry.dx > 0 ? 'destra' : 'sinistra');
-        _carry = Offset(_carry.dx - step * _carry.dx.sign, _carry.dy);
-      } else {
-        widget.onArrow(_carry.dy > 0 ? 'giu' : 'su');
-        _carry = Offset(_carry.dx, _carry.dy - step * _carry.dy.sign);
-      }
+    if (e.pointer != _finger) return;
+    setState(() => _at = e.localPosition);
+    var by = e.delta;
+    final seconds = (e.timeStamp - _movedAt).inMicroseconds / 1e6;
+    _movedAt = e.timeStamp;
+    if (seconds > 0) _velocity += (by.distance / seconds - _velocity) * (seconds > 0.08 ? 1 : 0.35);
+    if (!_moving) {
+      _start += by;
+      if (_start.distance < _tapSlop) return;
+      _moving = true;
+      by = _start; // non si perde il primo tratto: il puntatore parte subito
     }
-    setState(() => _finger = e.localPosition);
+    widget.onMove(by * pointerGain(widget.gain, _velocity));
   }
 
   void _up(PointerUpEvent e) {
-    if (e.pointer != _pointer) return;
-    final tap = !_arrows && _travel < _tapSlop && e.timeStamp - _downAt < _tapTime;
-    _end();
-    if (tap) widget.onTap();
+    if (e.pointer != _finger) return;
+    setState(() => _finger = null);
+    if (!_moving && e.timeStamp - _downAt < _tapTime) widget.onTap();
   }
 
   void _cancel(PointerCancelEvent e) {
-    if (e.pointer == _pointer) _end();
-  }
-
-  void _end() {
-    _pointer = null;
-    setState(() => _finger = null);
+    if (e.pointer == _finger) setState(() => _finger = null);
   }
 
   @override
   void didUpdateWidget(_Touchpad old) {
     super.didUpdateWidget(old);
-    if (!widget.enabled && _pointer != null) {
-      // la TV non risponde più: il dito che c'era non muove più niente
-      _pointer = null;
-      _finger = null;
-    }
+    if (!widget.enabled) _finger = null; // la TV non risponde più: il dito che c'era non muove più niente
   }
 
   @override
@@ -258,15 +230,15 @@ class _TouchpadState extends State<_Touchpad> {
                         const SizedBox(height: 6),
                         Text('Trascina per muovere il puntatore', textAlign: TextAlign.center, style: hint),
                         const SizedBox(height: 6),
-                        Text('Tocca per cliccare', textAlign: TextAlign.center, style: hint),
+                        Text('Tocca per cliccare', style: hint),
                       ],
                     ),
                   ),
                 ),
-                if (_finger case final f?)
+                if (_finger != null)
                   Positioned(
-                    left: f.dx - 20,
-                    top: f.dy - 20,
+                    left: _at.dx - 20,
+                    top: _at.dy - 20,
                     child: IgnorePointer(
                       child: Container(
                         width: 40,

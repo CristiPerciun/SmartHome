@@ -120,6 +120,8 @@ void main() {
     // l'animazione d'avvio prende il tema dallo script e se ne va al primo fotogramma di Flutter
     expect(html, contains("setAttribute('data-casa-tema', dark ? 'scuro' : 'chiaro')"));
     expect(html, contains("addEventListener('flutter-first-frame', via)"));
+    final splash = html.substring(html.indexOf('<div id="casa-avvio"'), html.indexOf('<script>', html.indexOf('<div id="casa-avvio"')));
+    expect(splash.replaceAll(RegExp('<[^>]*>'), '').trim(), isEmpty); // solo il disegno, nessuna scritta
     // la schermata d'avvio di Android e la barra dell'app installata: lo stesso scuro
     final manifest = File('web/manifest.json').readAsStringSync();
     expect(manifest, contains('"background_color": "${cssHex(dark)}"'));

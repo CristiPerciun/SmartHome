@@ -61,6 +61,17 @@ class GasNotifier extends Notifier<GasState> {
     }
   }
 
+  /// Tiene sul server gli Smc al mese scelti per gli scenari (null: la proposta): il messaggio d'errore, o null.
+  Future<String?> simulate(Map<String, double?> smc) async {
+    try {
+      final g = await ref.read(apiProvider).gasSimulate(smc);
+      if (ref.mounted) state = g;
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   /// Fa rileggere subito NeN, tirando giù la pagina del gas: il messaggio d'errore, o null.
   Future<String?> refreshNow() async {
     try {

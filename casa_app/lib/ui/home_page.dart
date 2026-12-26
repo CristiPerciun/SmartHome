@@ -387,14 +387,14 @@ class _Tiles extends StatelessWidget {
 }
 
 /// La scheda Casa: le carte delle scene e dello stato, la carta «Scene» se il server le sa fare (la
-/// proposta C delle bozze «Scene e automazioni») e, larga sotto, «Riscaldamento» se c'è un termostato.
+/// proposta C delle bozze «Scene e automazioni») e, larga sotto, «Riscaldamento» se c'è un termostato, con il tempo
+/// per cui si può ancora accendere.
 class _CasaPanel extends ConsumerWidget {
   const _CasaPanel();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final heating = ref.watch(heatingProvider.select((h) => h.configured));
-    final gas = ref.watch(gasProvider.select((g) => g.configured));
     final scenes = ref.watch(scenesProvider.select((s) => s.supported));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,7 +403,6 @@ class _CasaPanel extends ConsumerWidget {
         const _Tiles(),
         if (scenes) ...[const SizedBox(height: 12), const ScenesCard()],
         if (heating) ...[const SizedBox(height: 12), const HeatingTile()],
-        if (gas) ...[const SizedBox(height: 12), const GasTile()],
       ],
     );
   }
@@ -730,8 +729,8 @@ class _SharedArriveTile extends ConsumerWidget {
   }
 }
 
-/// Le righe della scheda scelta, o cosa fare se non ce ne sono; nella scheda del suo piano, dopo le
-/// luci, la TV.
+/// Le righe della scheda scelta, o cosa fare se non ce ne sono; dopo le luci del loro piano, la TV e il termostato con
+/// la carta «Gas».
 class _RowList extends ConsumerWidget {
   const _RowList();
 
@@ -742,6 +741,7 @@ class _RowList extends ConsumerWidget {
     final floor = ref.watch(floorFilterProvider);
     final tv = ref.watch(tvProvider.select((t) => t.configured)) && floor == tvTab;
     final heating = ref.watch(heatingProvider.select((h) => h.configured)) && floor == heatingTab;
+    final gas = ref.watch(gasProvider.select((g) => g.configured)) && floor == heatingTab;
     if (rows.isEmpty) {
       final anyRoom = ref.watch(roomGroupsProvider.select((g) => g.isNotEmpty));
       final none = ref.watch(homeProvider.select((s) => s.devices.isEmpty));
@@ -758,6 +758,7 @@ class _RowList extends ConsumerWidget {
           ),
           if (tv) ...[const SizedBox(height: 16), const TvRow()],
           if (heating) ...[SizedBox(height: tv ? 0 : 16), const ThermostatRow()],
+          if (gas) ...[const SizedBox(height: 16), const GasTile()],
         ],
       );
     }
@@ -775,6 +776,7 @@ class _RowList extends ConsumerWidget {
         for (final item in rows) DeviceRow(key: ValueKey(item.key), item: item, roomName: roomName(item.channel.room)),
         if (tv) const TvRow(key: ValueKey('tv')),
         if (heating) const ThermostatRow(key: ValueKey('termostato')),
+        if (gas) ...[const SizedBox(height: 16), const GasTile(key: ValueKey('gas'))],
       ],
     );
   }

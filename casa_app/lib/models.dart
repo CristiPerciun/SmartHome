@@ -712,6 +712,107 @@ class GasDay {
 /// Il gas di casa come lo vede casa-server (GET gas): i mesi di NeN, la stima dei giorni dopo e la
 /// previsione contro la soglia dell'anno del contratto. [configured] è false se il server non ha
 /// l'account di NeN: allora l'app non lo mostra.
+/// Per quanto si può ancora tenere accesa la caldaia in un certo tempo (oggi, la settimana, il mese, tutto il contratto).
+class HeatingSpan {
+  const HeatingSpan({required this.left, required this.smc, this.used = 0, this.until});
+
+  static HeatingSpan? fromJson(Object? json) => json is! Map<String, dynamic>
+      ? null
+      : HeatingSpan(
+          left: (json['restano'] as num?)?.toInt() ?? 0,
+          used: (json['usati'] as num?)?.toInt() ?? 0,
+          smc: (json['smc'] as num?)?.toDouble() ?? 0,
+          until: DateTime.tryParse(json['fino'] as String? ?? ''),
+        );
+
+  /// I minuti che restano (sotto zero, quanti se ne sono già fatti in più) e quelli già fatti.
+  final int left, used;
+
+  /// Gli Smc che restano.
+  final double smc;
+
+  /// L'ultimo giorno che conta.
+  final DateTime? until;
+}
+
+/// Il tempo di riscaldamento che resta prima della soglia, diviso fra i giorni secondo il freddo previsto.
+class HeatingTime {
+  const HeatingTime({required this.today, required this.week, required this.month, required this.total, required this.perHour,
+      this.days = const [], this.counted = true, this.weather = false, this.base = 0, this.times, this.limit});
+
+  static HeatingTime? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null; // senza soglia, o un server che non lo dice ancora
+    final today = HeatingSpan.fromJson(json['oggi']), week = HeatingSpan.fromJson(json['settimana']);
+    final month = HeatingSpan.fromJson(json['mese']), total = HeatingSpan.fromJson(json['anno']);
+    if (today == null || week == null || month == null || total == null) return null;
+    return HeatingTime(
+      today: today,
+      week: week,
+      month: month,
+      total: total,
+      perHour: (json['smc_ora'] as num?)?.toDouble() ?? 0.57,
+      days: [
+        for (final d in (json['giorni'] as List<dynamic>?) ?? const <dynamic>[])
+          (
+            day: DateTime.parse((d as Map<String, dynamic>)['giorno'] as String),
+            minutes: (d['minuti'] as num).toInt(),
+            outside: (d['fuori'] as num?)?.toDouble(),
+          ),
+      ],
+      counted: json['contato'] != false,
+      weather: json['meteo'] == true,
+      base: (json['base'] as num?)?.toDouble() ?? 0,
+      times: (json['volte'] as num?)?.toDouble(),
+      limit: (json['massimo_mese'] as num?)?.toDouble(),
+    );
+  }
+
+  final HeatingSpan today, week, month, total;
+
+  /// Smc in un'ora di caldaia accesa.
+  final double perHour;
+
+  /// Da oggi per una settimana: i minuti che toccano a ogni giorno e la temperatura prevista fuori.
+  final List<({DateTime day, int minutes, double? outside})> days;
+
+  /// I minuti di oggi vengono dal termostato; se no sono una stima.
+  final bool counted;
+
+  /// Le temperature previste ci sono: se no vale il freddo medio del mese.
+  final bool weather;
+
+  /// La simulazione: dando in tutto x Smc a un mese come questo, a fine contratto si arriva a [base] + [times] × x; al
+  /// massimo [limit] per stare nella soglia. [times] è null d'estate, quando non si scalda.
+  final double base;
+  final double? times, limit;
+}
+
+/// Quanto gas dare a uno scenario (o alla temperatura di base) in un mese come questo.
+class ScenarioShare {
+  const ScenarioShare({required this.id, required this.days, required this.minutes, required this.max, required this.smc, this.chosen = false});
+
+  factory ScenarioShare.fromJson(Map<String, dynamic> json) => ScenarioShare(
+        id: json['id'] as String,
+        days: (json['giorni'] as num?)?.toInt() ?? 0,
+        minutes: (json['minuti'] as num?)?.toInt() ?? 0,
+        max: (json['massimo'] as num?)?.toDouble() ?? 0,
+        smc: (json['smc'] as num?)?.toDouble() ?? 0,
+        chosen: json['scelto'] == true,
+      );
+
+  final String id;
+
+  /// In quanti giorni del mese comanda, e per quanti minuti al giorno.
+  final int days, minutes;
+
+  /// Gli Smc con la caldaia sempre accesa mentre comanda: di più non può usarne.
+  final double max;
+
+  /// Gli Smc al mese: scelti nell'app ([chosen]), o la proposta del server.
+  final double smc;
+  final bool chosen;
+}
+
 class GasState {
   const GasState({
     this.configured = false,
@@ -733,6 +834,8 @@ class GasState {
     this.yesterday,
     this.yesterdayHours,
     this.costs = const {},
+    this.time,
+    this.shares = const [],
     this.kw,
     this.calibrated = false,
     this.yearBefore = false,
@@ -765,6 +868,10 @@ class GasState {
         for (final s in (json['scenari'] as List<dynamic>?) ?? const <dynamic>[])
           (s as Map<String, dynamic>)['id'] as String: (s['smc_giorno'] as num).toDouble(),
       },
+      time: HeatingTime.fromJson(json['tempo']),
+      shares: [
+        for (final s in (json['simulazione'] as List<dynamic>?) ?? const <dynamic>[]) ScenarioShare.fromJson(s as Map<String, dynamic>),
+      ],
       kw: (model?['kw'] as num?)?.toDouble(),
       calibrated: model?['tarata'] == true,
       yearBefore: model?['anno_prima'] == true,
@@ -805,6 +912,12 @@ class GasState {
 
   /// Scenario (id, 'base' per la temperatura di base) → Smc in un giorno in cui c'è.
   final Map<String, double> costs;
+
+  /// Per quanto si può ancora scaldare; null senza soglia, fuori dall'anno del contratto o con un server di prima.
+  final HeatingTime? time;
+
+  /// La simulazione: quanti Smc al mese a ogni scenario attivo, poi alla base.
+  final List<ScenarioShare> shares;
 
   /// La potenza media della caldaia accesa nella stima, e se è tarata su un mese di NeN.
   final double? kw;
