@@ -72,7 +72,7 @@ void main() {
     final h = HeatingState.fromJson(FakeServer.calore());
     final t = h.main!;
     expect((h.configured, h.read, t.name, t.temperature, t.setpoint, t.mode, t.heating), (true, true, 'Calore', 20.5, 21.0, 'manual', true));
-    expect((t.ageMinutes, t.stale, t.pending, t.updateMinutes, t.antifreeze), (4, false, false, 3, 5.0));
+    expect((t.ageMinutes, t.stale, t.pending, t.updateMinutes, t.antifreeze), (4, false, false, 5, 5.0));
     expect((h.base, h.away), (17.0, null));
     expect(h.timed.map((s) => (s.name, s.days.join(','), s.from, s.to, s.temperature, s.color)), [
       ('Mattina', '1,2,3,4,5', 390, 510, 21.0, 0),
@@ -118,7 +118,7 @@ void main() {
     final away = HeatingState.fromJson(calore(away: {'scenario': 'fuori', 'nome': 'Fuori casa', 'dal': 1765702800}));
     expect(heatingStatus(away, testNow()), 'Sei fuori casa: «Fuori casa», 21,0°, finché non tocchi «Entro in casa». La settimana è in pausa.');
     expect(heatingStatus(away, testNow(), sending: true),
-        'Sei fuori casa: «Fuori casa», 21,0°, finché non tocchi «Entro in casa». Il termostato lo riceve entro 3 minuti.');
+        'Sei fuori casa: «Fuori casa», 21,0°, finché non tocchi «Entro in casa». Il termostato lo riceve entro 5 minuti.');
   });
 
   testWidgets('«Riscaldamento» largo nella scheda Casa; il termostato nel Primo piano, con − e +', (tester) async {
@@ -143,12 +143,33 @@ void main() {
     await tester.tap(byTooltip('Alza la temperatura voluta'));
     await tester.pump();
     expect(find.text('22,0°'), findsOneWidget);
-    expect(find.text('In attesa · entro 3 min'), findsOneWidget);
+    expect(find.text('In attesa · entro 5 min'), findsOneWidget);
     expect(server.calls.where((c) => c == 'POST termostato'), isEmpty);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(server.bodies['POST termostato'], {'temperatura': 22.0});
     expect(server.calls.where((c) => c == 'POST termostato').length, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('da 18,9° messi sul termostato, − e + vanno ai mezzi gradi: si vede quello che parte', (tester) async {
+    screen(tester, const Size(430, 1400));
+    // sul termostato la temperatura si mette a decimi di grado, e l'umidità il 1C.91 non la manda
+    final h = FakeServer.calore();
+    ((h['thermostats'] as List<dynamic>).first as Map<String, dynamic>)
+        .addAll({'name': 'Termostato', 'temperature': 18.6, 'humidity': null, 'setpoint': 18.9, 'mode': 'manual', 'battery': 67});
+    final server = FakeServer(heating: h);
+    await tester.pumpWidget(app(server, const HomePage()));
+    await tester.pumpAndSettle();
+    await tapTab(tester, 'Primo');
+    expect(find.text('Ora 18,6° · scalda'), findsOneWidget);
+    expect(find.text('18,9°'), findsOneWidget);
+
+    await tapTooltip(tester, 'Alza la temperatura voluta');
+    expect(find.text('19,5°'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(server.bodies['POST termostato'], {'temperatura': 19.5});
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -226,7 +247,7 @@ void main() {
       'dalle': '12:30',
       'alle': '14:00',
     });
-    expect(find.text('«Pranzo» è nella settimana: il termostato la riceve entro 3 min'), findsOneWidget);
+    expect(find.text('«Pranzo» è nella settimana: il termostato la riceve entro 5 min'), findsOneWidget);
     expect(find.text('Come deve scaldare'), findsOneWidget); // di nuovo sulla pagina del riscaldamento
     expect(find.text('Lun–Ven · 12:30–14:00'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -274,7 +295,7 @@ void main() {
     await tester.tap(action('Esco di casa'));
     await tester.pumpAndSettle();
     expect(find.text('Spente 2 luci · riscaldamento «Fuori casa»'), findsOneWidget);
-    expect(find.text('In attesa · entro 3 min'), findsOneWidget); // la carta si è riletta: il termostato lo prende al collegamento
+    expect(find.text('In attesa · entro 5 min'), findsOneWidget); // la carta si è riletta: il termostato lo prende al collegamento
 
     // il termostato si collega e lo prende
     ((server.heating!['thermostats'] as List<dynamic>).first as Map<String, dynamic>)['pending'] = false;
@@ -292,7 +313,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.calls, contains('POST termostato/rientro'));
     expect(find.textContaining('· riscaldamento ripreso'), findsOneWidget);
-    expect(find.text('In attesa · entro 3 min'), findsOneWidget);
+    expect(find.text('In attesa · entro 5 min'), findsOneWidget);
 
     // una seconda volta non c'è niente da riprendere (lo dice il server: la pausa può venire da un altro telefono)
     await tester.pump(const Duration(seconds: 5)); // il messaggio di prima se ne va

@@ -105,12 +105,9 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
   void _mode(String mode) =>
       _do(mode, () => ref.read(heatingProvider.notifier).command({'modo': switch (mode) { 'auto' => 'auto', 'off' => 'spento', _ => 'manuale' }}));
 
-  /// Mezzo grado in più o in meno, sulla scala dei mezzi gradi, tra 5 e 30.
-  static double _step(double v, double delta) => (((v + delta) * 2).round() / 2).clamp(5.0, 30.0);
-
   /// − e + del manuale: la temperatura parte da sola poco dopo l'ultimo tocco.
   void _bumpManual(Thermostat t, double delta) {
-    setState(() => _manual = _step(_manual ?? (t.off ? 20.0 : (t.setpoint ?? 20.0)), delta));
+    setState(() => _manual = halfStep(_manual ?? (t.off ? 20.0 : (t.setpoint ?? 20.0)), delta));
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 900), () async {
       final v = _manual;
@@ -122,7 +119,7 @@ class _HeatingPageState extends ConsumerState<HeatingPage> {
 
   /// − e + della temperatura di base: parte poco dopo l'ultimo tocco, e riscrive la settimana.
   void _bumpBase(HeatingState h, double delta) {
-    setState(() => _base = _step(_base ?? h.base, delta));
+    setState(() => _base = halfStep(_base ?? h.base, delta));
     _baseTimer?.cancel();
     _baseTimer = Timer(const Duration(milliseconds: 900), () async {
       final v = _base;

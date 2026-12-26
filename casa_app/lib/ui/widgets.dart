@@ -811,7 +811,7 @@ void showToast(BuildContext context, String? message, {bool error = false}) {
       padding: EdgeInsets.zero,
       backgroundColor: Colors.transparent,
       elevation: 0,
-      duration: const Duration(milliseconds: 2800),
+      duration: Duration(milliseconds: math.max(2800, message.length * 60)), // il tempo di leggerlo
       content: CasaToast(message: message, error: error),
     ));
 }

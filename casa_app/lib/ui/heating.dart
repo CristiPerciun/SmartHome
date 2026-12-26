@@ -114,6 +114,10 @@ IconData thermostatIcon(Thermostat? t) {
   return t.heating ? Icons.local_fire_department_rounded : Icons.thermostat_rounded;
 }
 
+/// Mezzo grado in più o in meno, sulla scala dei mezzi gradi, tra 5 e 30: da 18,9° (messi a mano sul
+/// termostato) si va a 19,5° o a 18,5°, le temperature che casa-server manda davvero.
+double halfStep(double v, double delta) => (((v + delta) * 2).round() / 2).clamp(5.0, 30.0);
+
 /// Il pulsante con l'icona del termostato: apre la pagina del riscaldamento. Arancio quando scalda,
 /// rosso quando il termostato non si collega.
 class HeatingIconButton extends StatelessWidget {
@@ -181,8 +185,7 @@ class _ThermostatRowState extends ConsumerState<ThermostatRow> {
   }
 
   void _bump(Thermostat t, double delta) {
-    final base = _target ?? (t.off ? 20.0 : (t.setpoint ?? 20.0));
-    setState(() => _target = (base + delta).clamp(5.0, 30.0));
+    setState(() => _target = halfStep(_target ?? (t.off ? 20.0 : (t.setpoint ?? 20.0)), delta));
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 900), _send);
   }

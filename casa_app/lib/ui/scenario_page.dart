@@ -97,7 +97,7 @@ class _ScenarioPageState extends ConsumerState<ScenarioPage> {
 
   void _bumpTemp(double delta) => setState(() {
         _touchedTemp = true;
-        _temp = (((_temp + delta) * 2).round() / 2).clamp(5.0, 30.0);
+        _temp = halfStep(_temp, delta);
       });
 
   Future<void> _save() async {
