@@ -1,5 +1,5 @@
-// Gli avvisi sul telefono, dalla bozza N1 «Dentro Impostazioni» (canvas «Scene e automazioni — bozze»): l'interruttore
-// per questo telefono, di che cosa avvisare e la prova. Qui c'è anche chi apre la pagina giusta quando si tocca un avviso.
+// Gli avvisi sul telefono, la pagina «Avvisi» di Impostazioni: l'interruttore per questo telefono, di che cosa avvisare
+// e la prova. Qui c'è anche chi apre la pagina giusta quando si tocca un avviso.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -13,7 +13,7 @@ import '../state/view.dart';
 import '../theme.dart';
 import 'gas.dart';
 import 'heating.dart';
-import 'home_page.dart';
+import 'settings_page.dart';
 import 'widgets.dart';
 
 /// Le icone dei gruppi: l'id sul server → l'icona.
@@ -25,9 +25,19 @@ const _icons = <String, IconData>{
 };
 
 /// «telefono», o «computer» se l'app è aperta lì.
-String get _here => switch (defaultTargetPlatform) { TargetPlatform.iOS || TargetPlatform.android => 'telefono', _ => 'computer' };
+String get thisDevice => switch (defaultTargetPlatform) { TargetPlatform.iOS || TargetPlatform.android => 'telefono', _ => 'computer' };
 
-/// La sezione «Avvisi» di Impostazioni.
+/// Gli avvisi in una riga, per l'elenco di Impostazioni.
+String noticesLine(NoticesState s) => switch (s) {
+      NoticesState(support: PushSupport.install) => "Solo dall'app nella schermata Home",
+      NoticesState(support: PushSupport.none) => 'Non con questo browser',
+      NoticesState(permission: PushPermission.denied) => 'Bloccati dal $thisDevice',
+      NoticesState(on: false) => 'Spenti',
+      NoticesState(loaded: false) => 'Accesi',
+      _ => 'Accesi, ${s.kinds.length} gruppi su ${s.info.kinds.length}',
+    };
+
+/// La pagina «Avvisi» di Impostazioni.
 class NoticesSection extends ConsumerStatefulWidget {
   const NoticesSection({super.key});
 
@@ -72,7 +82,7 @@ class _NoticesSectionState extends ConsumerState<NoticesSection> {
     if (s.support == PushSupport.none) return "Questo browser non riceve avvisi. Accendili dall'app sul telefono.";
     if (s.loaded && !s.info.configured) return 'Il server di casa non sa ancora mandare avvisi: va aggiornato.';
     if (s.permission == PushPermission.denied) {
-      return 'Il $_here li ha bloccati. Per riaverli apri le impostazioni del $_here, cerca Notifiche e poi Casa.';
+      return 'Il $thisDevice li ha bloccati. Per riaverli apri le impostazioni del $thisDevice, cerca Notifiche e poi Casa.';
     }
     return null;
   }
@@ -84,83 +94,46 @@ class _NoticesSectionState extends ConsumerState<NoticesSection> {
     final notices = ref.read(noticesProvider.notifier);
     final obstacle = _obstacle(s);
     final on = s.on && obstacle == null;
-    // una riga è una cosa sola anche per chi usa il lettore di schermo: il nome, cosa dice e l'interruttore
-    Widget row({IconData? icon, required String title, required String text, required bool value, ValueChanged<bool>? onChanged, bool first = false, bool choice = true}) =>
-        MergeSemantics(
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 60),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: first ? null : BoxDecoration(border: Border(top: BorderSide(color: c.divider))),
-            child: Row(
-              children: [
-                if (icon != null) ...[Icon(icon, size: 20, color: c.textStrong), const SizedBox(width: 12)],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ExcludeSemantics(
-                        excluding: choice, // lo dice già l'interruttore
-                        child: Text(title, style: c.text(first ? TextScale.md : TextScale.base, weight: first ? FontWeight.w600 : FontWeight.w500, color: c.textStrong)),
-                      ),
-                      Text(text, style: c.text(first ? TextScale.sm : TextScale.xs, leading: 1.4, color: c.caption)),
-                    ],
-                  ),
-                ),
-                if (choice) ...[const SizedBox(width: 8), CasaSwitch(value: value, label: title, onChanged: onChanged)],
-              ],
-            ),
-          ),
-        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Avvisi'),
-        const SizedBox(height: 12),
-        CasaCard(
-          padding: const EdgeInsets.fromLTRB(16, 6, 10, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              row(
-                first: true,
-                title: 'Su questo $_here',
-                text: obstacle ?? _error ?? 'Ti dico io quando serve guardare la casa.',
-                value: on,
-                choice: obstacle == null,
-                // subito dentro il tocco: dopo un'attesa l'iPhone non chiede il permesso
-                onChanged: s.busy ? null : (v) => _say(v ? notices.turnOn() : notices.turnOff()),
-              ),
-              if (on) ...[
-                for (final k in s.info.kinds)
-                  row(
-                    icon: _icons[k.id] ?? Icons.notifications_none_rounded,
-                    title: k.name,
-                    text: k.text,
-                    value: s.kinds.contains(k.id),
-                    onChanged: (v) => _say(notices.setKind(k.id, v)),
-                  ),
-                Container(
-                  padding: const EdgeInsets.only(top: 12, right: 6),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: c.divider))),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (s.info.night case (:final from, :final to)) ...[
-                        Text('Di notte, dalle $from alle $to, arriva solo quello che non può aspettare, come un guasto elettrico.',
-                            style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
-                        const SizedBox(height: 10),
-                      ],
-                      Semantics(
-                        container: true, // un pulsante a sé, non insieme al testo sopra
-                        child: CasaButton(label: 'Manda un avviso di prova', busy: _testing, expand: true, onPressed: _testing ? null : _test),
-                      ),
-                    ],
-                  ),
+        LineCard(
+          lines: [
+            CardLine(
+              icon: Icons.notifications_none_rounded,
+              title: 'Su questo $thisDevice',
+              text: obstacle ?? _error ?? "Arrivano anche con l'app chiusa",
+              // subito dentro il tocco: dopo un'attesa l'iPhone non chiede il permesso
+              control: obstacle != null
+                  ? null
+                  : CasaSwitch(value: on, label: 'Su questo $thisDevice', onChanged: s.busy ? null : (v) => _say(v ? notices.turnOn() : notices.turnOff())),
+            ),
+          ],
+        ),
+        if (on && s.info.kinds.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          const GroupLabel('Di che cosa'),
+          LineCard(
+            lines: [
+              for (final k in s.info.kinds)
+                CardLine(
+                  icon: _icons[k.id] ?? Icons.notifications_none_rounded,
+                  title: k.name,
+                  text: k.text,
+                  control: CasaSwitch(value: s.kinds.contains(k.id), label: k.name, onChanged: (v) => _say(notices.setKind(k.id, v))),
                 ),
-              ],
             ],
           ),
-        ),
+          if (s.info.night case (:final from, :final to)) ...[
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text('Di notte, dalle $from alle $to, arriva solo quello che non può aspettare, come un guasto elettrico.', style: c.text(TextScale.sm, color: c.caption)),
+            ),
+          ],
+          const SizedBox(height: 20),
+          CasaButton(label: 'Manda un avviso di prova', size: ButtonSize.lg, busy: _testing, expand: true, onPressed: _testing ? null : _test),
+        ],
       ],
     );
   }
@@ -205,7 +178,7 @@ class _NoticeOpenerState extends ConsumerState<NoticeOpener> {
       case 'gas':
         openGas(context);
       case 'avvisi':
-        openSettings(context);
+        openSettings(context, topic: SettingsTopic.notices);
       default: // le luci e il Raspberry: la carta «Stato» della Casa dice cosa c'è
         ref.read(floorFilterProvider.notifier).show(FloorFilter.casa);
     }

@@ -1,12 +1,13 @@
 // I componenti di Sistem usati da più schermate: pulsanti, pulsanti icona, interruttore e cursore del
-// dimmer, cursore, carte, etichette di stato, schede, titoli di sezione, il messaggio
-// in basso e la transizione tra le pagine.
+// dimmer, cursore, carte, righe di un elenco, etichette di stato, schede, titoli di sezione, il messaggio
+// in basso e le transizioni tra le pagine.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../house.dart';
+import '../models.dart';
 import '../theme.dart';
 
 enum ButtonKind { primary, secondary, ghost }
@@ -95,7 +96,8 @@ class CasaButton extends StatelessWidget {
       ),
     );
     if (tooltip != null) button = Tooltip(message: tooltip!, child: button);
-    button = Semantics(button: true, enabled: enabled, child: button);
+    // un pulsante a sé per il lettore di schermo, non insieme al testo accanto
+    button = Semantics(container: true, button: true, enabled: enabled, child: button);
     return expand ? SizedBox(width: double.infinity, child: button) : button;
   }
 }
@@ -132,27 +134,32 @@ class CasaIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Casa.of(context);
     final enabled = onPressed != null;
-    return Tooltip(
-      message: tooltip,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.45,
-        child: Material(
-          color: active ? c.bgSunken : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(6),
-            side: outline ? BorderSide(color: c.borderStrong) : BorderSide.none,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Listener(
-            // un tocco lungo interrotto (una chiamata, l'app che va in secondo piano) non ha onLongPressUp
-            onPointerCancel: onHoldEnd == null ? null : (_) => onHoldEnd!(),
-            child: InkWell(
-              onTap: onPressed,
-              onLongPress: enabled ? onHold : null,
-              onLongPressUp: enabled ? onHoldEnd : null,
-              hoverColor: c.hover,
-              highlightColor: c.press,
-              child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: active ? c.textStrong : c.textBody)),
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: enabled,
+      child: Tooltip(
+        message: tooltip,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Material(
+            color: active ? c.bgSunken : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+              side: outline ? BorderSide(color: c.borderStrong) : BorderSide.none,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Listener(
+              // un tocco lungo interrotto (una chiamata, l'app che va in secondo piano) non ha onLongPressUp
+              onPointerCancel: onHoldEnd == null ? null : (_) => onHoldEnd!(),
+              child: InkWell(
+                onTap: onPressed,
+                onLongPress: enabled ? onHold : null,
+                onLongPressUp: enabled ? onHoldEnd : null,
+                hoverColor: c.hover,
+                highlightColor: c.press,
+                child: SizedBox.square(dimension: size, child: Icon(icon, size: iconSize, color: active ? c.textStrong : c.textBody)),
+              ),
             ),
           ),
         ),
@@ -488,6 +495,112 @@ class CardDivider extends StatelessWidget {
   Widget build(BuildContext context) => Container(height: 1, color: Casa.of(context).divider);
 }
 
+/// L'icona di un'uscita, quando non conta se è accesa.
+IconData outputIcon(DeviceChannel item) => item.channel.isCover
+    ? Icons.blinds_outlined
+    : item.channel.room == treeRoom
+        ? Icons.park_outlined
+        : Icons.lightbulb_outline_rounded;
+
+/// Il nome di un gruppo di righe: piccolo e maiuscolo («PRIMO PIANO»).
+class GroupLabel extends StatelessWidget {
+  const GroupLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 10),
+      child: Semantics(
+        container: true,
+        header: true,
+        label: text,
+        excludeSemantics: true,
+        child: Text(text.toUpperCase(), style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption, leading: 1.4, spacing: 0.9)),
+      ),
+    );
+  }
+}
+
+/// Righe una sotto l'altra in una carta, con le linee sottili in mezzo.
+class LineCard extends StatelessWidget {
+  const LineCard({super.key, required this.lines});
+
+  final List<Widget> lines;
+
+  @override
+  Widget build(BuildContext context) => CasaCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, line) in lines.indexed) ...[if (i > 0) const CardDivider(), line],
+          ],
+        ),
+      );
+}
+
+/// Una riga di [LineCard]: l'icona, il nome con sotto come sta e, a destra, la freccia se si apre ([onTap]) o un
+/// comando ([control], un interruttore che dice già da solo il nome a chi usa il lettore di schermo).
+class CardLine extends StatelessWidget {
+  const CardLine({super.key, required this.title, this.icon, this.leading, this.text, this.mood = Mood.neutral, this.control, this.onTap, this.selected = false});
+
+  final String title;
+  final IconData? icon;
+
+  /// Al posto dell'icona (la faccia dell'account); il nome è un po' più grande.
+  final Widget? leading;
+  final String? text;
+
+  /// Il colore di [text]: grigio, o quello di un guasto.
+  final Mood mood;
+  final Widget? control;
+  final VoidCallback? onTap;
+
+  /// La riga aperta accanto, sullo schermo largo.
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: leading != null ? 76 : 62),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(leading != null ? 14 : 16, 10, 10, 10),
+        child: Row(
+          children: [
+            if (leading ?? (icon == null ? null : Icon(icon, size: 20, color: c.textStrong)) case final first?) ...[first, const SizedBox(width: 14)],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    excluding: control != null,
+                    child: Text(title, style: c.text(leading != null ? TextScale.lg : TextScale.md, leading: 1.35, weight: FontWeight.w500, color: c.textStrong)),
+                  ),
+                  if (text != null) Text(text!, style: c.text(TextScale.sm, leading: 1.4, color: mood == Mood.neutral ? c.caption : c.tone(mood).strong)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            control ?? (onTap == null ? const SizedBox() : Icon(Icons.chevron_right_rounded, size: 20, color: c.caption)),
+          ],
+        ),
+      ),
+    );
+    return MergeSemantics(
+      child: onTap == null
+          ? row
+          : Semantics(
+              button: true,
+              selected: selected,
+              child: Ink(color: selected ? c.surfaceKpi : null, child: InkWell(onTap: onTap, child: row)),
+            ),
+    );
+  }
+}
+
 /// L'etichetta di stato: il pallino e la parola, con il colore dello stato («Accesa», «Non risponde»).
 /// Se non c'è spazio la parola finisce con i puntini: dentro una Row va messa in un Flexible.
 class CasaBadge extends StatelessWidget {
@@ -525,26 +638,6 @@ class CasaBadge extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Il riquadro quadrato di un'icona, su fondo incassato (le carte delle luci, l'account).
-class IconTile extends StatelessWidget {
-  const IconTile({super.key, required this.icon, this.active = false, this.size = 40});
-
-  final IconData icon;
-  final bool active;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Casa.of(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: c.bgSunken, borderRadius: BorderRadius.circular(6)),
-      child: Icon(icon, size: 20, color: active ? c.textStrong : c.textMuted),
     );
   }
 }
@@ -817,7 +910,12 @@ void showToast(BuildContext context, String? message, {bool error = false}) {
 }
 
 /// Le pagine sopra la Casa entrano salendo di 8 punti mentre compaiono, come le schermate del design.
-Route<T> riseRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
+Route<T> riseRoute<T>(WidgetBuilder builder) => _shiftRoute(builder, const Offset(0, 8));
+
+/// Una pagina dentro un'altra (le voci di Impostazioni) entra da destra, e tornando indietro esce da lì.
+Route<T> sideRoute<T>(WidgetBuilder builder) => _shiftRoute(builder, const Offset(28, 0));
+
+Route<T> _shiftRoute<T>(WidgetBuilder builder, Offset from) => PageRouteBuilder<T>(
       transitionDuration: const Duration(milliseconds: 260),
       reverseTransitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (context, _, _) => builder(context),
@@ -827,7 +925,7 @@ Route<T> riseRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
           opacity: t,
           child: AnimatedBuilder(
             animation: t,
-            builder: (context, child) => Transform.translate(offset: Offset(0, 8 * (1 - t.value)), child: child),
+            builder: (context, child) => Transform.translate(offset: from * (1 - t.value), child: child),
             child: child,
           ),
         );

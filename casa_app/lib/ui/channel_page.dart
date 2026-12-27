@@ -8,8 +8,8 @@ import '../house.dart';
 import '../models.dart';
 import '../state/home.dart';
 import '../theme.dart';
+import 'assign_sheet.dart';
 import 'home_page.dart' show sendCommand, sendLevel;
-import 'settings_page.dart' show editChannel;
 import 'widgets.dart';
 
 void openChannel(BuildContext context, DeviceChannel item) =>

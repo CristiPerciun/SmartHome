@@ -209,6 +209,70 @@ const _months = [
 /// «Lunedì 14 dicembre», sopra il saluto.
 String longDate(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 
+/// «LED sala», «LED sala e Faretti», «LED sala, Faretti e Lampada».
+String listed(List<String> names) => names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} e ${names.last}';
+
+String _hour(DateTime d) => '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+
+/// Da quando dura un guasto: «Dalle 15:31» se è di oggi, se no «Dal 26 dicembre alle 9:10».
+String sinceText(DateTime since, DateTime now) => since.year == now.year && since.month == now.month && since.day == now.day
+    ? 'Dalle ${_hour(since)}'
+    : 'Dal ${since.day} ${_months[since.month - 1]} alle ${_hour(since)}';
+
+/// La versione dell'app come la scrive tool/pages.sh («20261227-144622»): «app del 27 dicembre, 14:46»; null se non è una data.
+String? versionText(String version) {
+  final d = DateTime.tryParse(version.replaceFirst('-', 'T'));
+  return d == null ? null : 'app del ${d.day} ${_months[d.month - 1]}, ${_hour(d)}';
+}
+
+/// Che cosa non va nelle luci: le Shelly che non si leggono e le uscite con un guasto, il nome e la parola.
+List<(String, String)> lightFaults(List<Device> devices) => [
+      for (final d in devices)
+        if (!d.online)
+          (d.title, d.problem?.word ?? 'Non risponde')
+        else
+          for (final ch in d.channels)
+            if (ch.problem case final p?) (ch.label, p.word),
+    ];
+
+/// Le luci di casa in una riga, per l'elenco di Impostazioni: «3 luci, rispondono tutte», o che cosa non va.
+(String, Mood) lightsLine(List<Device> devices) {
+  if (devices.isEmpty) return ('Nessuna luce trovata', Mood.neutral);
+  final faults = lightFaults(devices);
+  if (faults.length > 1) return ('${faults.length} hanno un problema', Mood.danger);
+  if (faults case [(final name, final word)]) return ('$name: ${word[0].toLowerCase()}${word.substring(1)}', Mood.danger);
+  return switch (lightsInRooms(devices)) {
+    0 => ('Scegli dove sono le luci', Mood.warn),
+    1 => ('1 luce, risponde', Mood.neutral),
+    final n => ('$n luci, rispondono tutte', Mood.neutral),
+  };
+}
+
+/// Il nome di un'uscita in Impostazioni: quello che le si è dato, o «Uscita 2» se ha ancora il codice della Shelly.
+String outputName(DeviceChannel item) {
+  final n = item.channel.id + 1;
+  final code = item.device.name.isNotEmpty ? item.device.name : item.device.model;
+  return item.channel.label == '$code $n' ? 'Uscita $n' : item.channel.label;
+}
+
+/// Il posto di una luce sotto il suo nome; l'albero di Natale si chiama già come il suo posto.
+String roomText(Room room) => room.id == treeRoom ? 'Ai piedi della scala' : room.name;
+
+/// Tutte le uscite sotto il nome del loro piano, nell'ordine della casa (anche le tapparelle, che nella Casa non ci
+/// sono); in fondo quelle senza stanza.
+List<(String, List<(DeviceChannel, Room?)>)> outputsByFloor(List<Room> rooms, List<Device> devices) {
+  final all = [for (final d in devices) for (final ch in d.channels) DeviceChannel(d, ch)];
+  final known = {for (final r in rooms) r.id};
+  final floors = <String, List<(DeviceChannel, Room?)>>{};
+  for (final r in rooms) {
+    for (final i in all) {
+      if (i.channel.room == r.id) floors.putIfAbsent(FloorFilter.of(r).title, () => []).add((i, r));
+    }
+  }
+  final loose = [for (final i in all) if (!known.contains(i.channel.room)) (i, null)];
+  return [for (final f in floors.entries) (f.key, f.value), if (loose.isNotEmpty) ('Senza stanza', loose)];
+}
+
 /// «Ciao, Cristian» con il nome dell'account (utenti.py), altrimenti solo «Ciao».
 String greeting(String? name) {
   final n = name?.trim() ?? '';

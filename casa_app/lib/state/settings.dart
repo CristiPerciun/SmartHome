@@ -7,15 +7,19 @@ import 'session_store.dart';
 
 final prefsStoreProvider = Provider<PrefsStore>((ref) => browserPrefsStore());
 
+/// Quando è stata fatta questa app, in fondo a Impostazioni: la data la mette tool/pages.sh, una build di prova non ce l'ha.
+final appVersionProvider = Provider<String>((ref) => const String.fromEnvironment('CASA_VERSIONE'));
+
 /// Il tema scelto: automatico (come il telefono), chiaro o scuro. Senza una scelta l'app è scura.
 enum ThemeChoice {
-  auto(ThemeMode.system),
-  light(ThemeMode.light),
-  dark(ThemeMode.dark);
+  auto(ThemeMode.system, 'Automatico'),
+  light(ThemeMode.light, 'Chiaro'),
+  dark(ThemeMode.dark, 'Scuro');
 
-  const ThemeChoice(this.mode);
+  const ThemeChoice(this.mode, this.label);
 
   final ThemeMode mode;
+  final String label;
 }
 
 class ThemeChoiceNotifier extends Notifier<ThemeChoice> {

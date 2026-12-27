@@ -3,7 +3,7 @@
 
 /// Il problema di un dispositivo: una Shelly, una sua uscita, la TV, il termostato, il gas o il Raspberry.
 class DeviceProblem {
-  const DeviceProblem({required this.kind, required this.text, this.remedy = '', this.who = '', this.warning = false});
+  const DeviceProblem({required this.kind, required this.text, this.remedy = '', this.who = '', this.warning = false, this.since});
 
   /// Null se il dispositivo sta bene, o se il server è di prima del file degli errori.
   static DeviceProblem? fromJson(Object? json) => json is! Map<String, dynamic> || json['testo'] is! String
@@ -14,6 +14,7 @@ class DeviceProblem {
           remedy: '${json['rimedio'] ?? ''}',
           who: '${json['chi'] ?? ''}',
           warning: json['avviso'] == true,
+          since: switch (json['dal']) { final num at => DateTime.fromMillisecondsSinceEpoch((at * 1000).round()), _ => null },
         );
 
   static List<DeviceProblem> listFromJson(Object? json) => [
@@ -31,6 +32,9 @@ class DeviceProblem {
 
   /// Si può vivere anche così (la TV staccata, le pile che calano): non è un guasto.
   final bool warning;
+
+  /// Da quando, se il server lo dice.
+  final DateTime? since;
 
   /// La frase intera: «Il cloud di Finder non risponde. Riprova tra poco.»
   String get full => remedy.isEmpty ? text : '$text. $remedy';

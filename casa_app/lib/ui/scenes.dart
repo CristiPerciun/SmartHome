@@ -3,9 +3,9 @@
 //   tenendole premute si cambiano;
 // - il foglio della scena (tavola S1): nome e icona, cosa fa ogni luce (la lascia, la spegne o la
 //   accende, con la luminosità per un dimmer), la TV, il riscaldamento (bozza R1: una riga come le luci, con la
-//   temperatura e l'ora di fine), e se parte anche da sola (proposta X: nei giorni scelti a un'ora, o al tramonto);
-// - «Entro in casa» (tavola S2): le luci che accende, uguali su tutti i telefoni.
-// Le scene stanno su casa-server, che le fa partire anche da sole, a telefono spento.
+//   temperatura e l'ora di fine), e se parte anche da sola (proposta X: nei giorni scelti a un'ora, o al tramonto).
+// «Entro in casa» è una scena anche lei, ma si sceglie nella sua pagina (arrival.dart). Le scene stanno su casa-server,
+// che le fa partire anche da sole, a telefono spento.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -191,7 +191,6 @@ class ScenePage extends ConsumerStatefulWidget {
 
 class _ScenePageState extends ConsumerState<ScenePage> {
   HomeScene? get _old => widget.scene;
-  bool get _arrival => widget.scene?.isArrival ?? false;
 
   late final _name = TextEditingController(text: _old?.name ?? '');
   late String _icon = _old?.icon ?? 'divano';
@@ -222,8 +221,8 @@ class _ScenePageState extends ConsumerState<ScenePage> {
   /// Le righe del foglio per piano: le luci delle stanze, il riscaldamento nel primo piano e la TV nel secondo.
   List<(String, List<_Row>)> _floors() {
     final groups = ref.watch(roomGroupsProvider);
-    final hasTv = !_arrival && ref.watch(tvProvider.select((t) => t.configured));
-    final hasHeating = !_arrival && ref.watch(heatingProvider.select((h) => h.configured));
+    final hasTv = ref.watch(tvProvider.select((t) => t.configured));
+    final hasHeating = ref.watch(heatingProvider.select((h) => h.configured));
     final out = <String, List<_Row>>{};
     for (final g in groups) {
       for (final i in g.items) {
@@ -253,12 +252,12 @@ class _ScenePageState extends ConsumerState<ScenePage> {
 
   HomeScene _draft() => HomeScene(
         id: _old?.id ?? '',
-        name: _arrival ? _old!.name : _name.text.trim(),
+        name: _name.text.trim(),
         icon: _icon,
         lights: _lights(),
-        tv: _arrival ? null : _tv,
-        heating: _arrival ? null : _heat,
-        start: _arrival || !_auto ? null : SceneStart(days: _days.toList()..sort(), at: _sunset ? null : _at, sunset: _sunset),
+        tv: _tv,
+        heating: _heat,
+        start: !_auto ? null : SceneStart(days: _days.toList()..sort(), at: _sunset ? null : _at, sunset: _sunset),
       );
 
   /// Da dove si parte scegliendo i gradi: per la notte 17° fino alle 7, se no la temperatura voluta adesso fino alle 23.
@@ -270,9 +269,9 @@ class _ScenePageState extends ConsumerState<ScenePage> {
   }
 
   String? _problem() {
-    if (!_arrival && _name.text.trim().isEmpty) return 'Dai un nome alla scena';
-    if (_picks.isEmpty && _tv == null && _heat == null) return _arrival ? 'Scegli almeno una luce da accendere' : 'Scegli almeno una cosa che la scena deve fare';
-    if (!_arrival && _auto && _days.isEmpty) return 'Scegli almeno un giorno';
+    if (_name.text.trim().isEmpty) return 'Dai un nome alla scena';
+    if (_picks.isEmpty && _tv == null && _heat == null) return 'Scegli almeno una cosa che la scena deve fare';
+    if (_auto && _days.isEmpty) return 'Scegli almeno un giorno';
     return null;
   }
 
@@ -292,7 +291,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
       return;
     }
     Navigator.of(context).pop(true);
-    showToast(context, _arrival ? '«Entro in casa» salvata per tutti i telefoni' : '«${draft.name}» salvata');
+    showToast(context, '«${draft.name}» salvata');
   }
 
   Future<void> _try() async {
@@ -349,17 +348,16 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     }
     if (_tv == true) on.add('la TV');
     if (_tv == false) off.add('la TV');
-    String list(List<String> xs) => xs.length < 2 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} e ${xs.last}';
-    final who = _arrival ? 'Entro in casa' : (_name.text.trim().isEmpty ? 'La scena' : _name.text.trim());
-    final heat = _arrival ? null : _heat;
-    if (on.isEmpty && off.isEmpty && heat == null) return _arrival ? 'Scegli le luci che accende quando entri.' : 'Scegli cosa fa: tocca «Accesa» o «Spenta» accanto alle luci.';
+    final who = _name.text.trim().isEmpty ? 'La scena' : _name.text.trim();
+    final heat = _heat;
+    if (on.isEmpty && off.isEmpty && heat == null) return 'Scegli cosa fa: tocca «Accesa» o «Spenta» accanto alle luci.';
     final warm = switch (heat?.mode) {
       null => null,
       HeatMode.week => 'rimette il riscaldamento sulla settimana',
       HeatMode.off => 'mette il riscaldamento ${heat!.text}',
       HeatMode.warm => 'porta il riscaldamento ${heat!.text}',
     };
-    final does = [if (on.isNotEmpty) 'accende ${list(on)}', if (off.isNotEmpty) 'spegne ${list(off)}', ?warm].join(', ');
+    final does = [if (on.isNotEmpty) 'accende ${listed(on)}', if (off.isNotEmpty) 'spegne ${listed(off)}', ?warm].join(', ');
     var text = '$who $does.';
     if (heat != null && heat.mode != HeatMode.week) {
       // il termostato, finito il tempo, torna sempre alla settimana: chi lo tiene in manuale o spento deve saperlo prima
@@ -373,7 +371,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
       text += heat.until == null && heat.hours == null ? ' Il riscaldamento resta così finché non lo cambi.' : ' Poi riprende la settimana$instead.';
     }
     if (on.isNotEmpty || off.isNotEmpty) text += ' Le altre luci restano come sono.';
-    if (!_arrival && _auto && _days.isNotEmpty) {
+    if (_auto && _days.isNotEmpty) {
       final days = daysSentence(_days);
       final when = days[0].toLowerCase() + days.substring(1);
       text += _sunset
@@ -398,171 +396,117 @@ class _ScenePageState extends ConsumerState<ScenePage> {
       Row(
         children: [
           CasaIconButton(
-            icon: _arrival ? Icons.arrow_back_rounded : Icons.close_rounded,
-            tooltip: _arrival ? 'Torna alla Casa' : 'Chiudi senza salvare',
+            icon: Icons.close_rounded,
+            tooltip: 'Chiudi senza salvare',
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(_arrival ? 'Entro in casa' : (editing ? 'Modifica scena' : 'Nuova scena'), style: c.display(TextScale.xl)),
-                if (_arrival) Text('Scena di casa · uguale su tutti i telefoni', style: c.text(TextScale.sm, color: c.caption)),
-              ],
-            ),
-          ),
+          Expanded(child: Text(editing ? 'Modifica scena' : 'Nuova scena', style: c.display(TextScale.xl))),
         ],
       ),
       const SizedBox(height: 18),
-    ];
-
-    if (_arrival) {
-      children.addAll([
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.login_rounded, size: 20, color: c.textStrong),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'La scelta sta sul server di casa: la vedono e la usano tutti i telefoni. Prima ogni telefono aveva la sua.',
-                  style: c.text(TextScale.base, leading: 1.45, color: c.textStrong),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text('Le luci che accende', style: c.text(TextScale.md, weight: FontWeight.w600, color: c.textStrong)),
-        const SizedBox(height: 4),
-        for (final (_, rows) in floors)
-          for (final r in rows) _ArrivalLine(row: r, pick: _picks[r.key], onChanged: (p) => setState(() => p == null ? _picks.remove(r.key) : _picks[r.key] = p)),
-        if (floors.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('Nessuna luce in una stanza: le stanze si scelgono in Impostazioni.', style: c.text(TextScale.sm, color: c.caption))),
-        if (ref.watch(heatingProvider.select((h) => h.configured))) ...[
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.local_fire_department_outlined, size: 18, color: heatWarm),
-              const SizedBox(width: 10),
-              Expanded(child: Text("E il riscaldamento riprende la settimana, se «Esco di casa» l'aveva messa in pausa.", style: c.text(TextScale.sm, leading: 1.45, color: c.caption))),
-            ],
-          ),
+      label('Nome'),
+      TextField(
+        controller: _name,
+        maxLength: 30,
+        textCapitalization: TextCapitalization.sentences,
+        style: c.text(TextScale.md, color: c.textBody),
+        decoration: const InputDecoration(hintText: 'Es. Sera', counterText: ''),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final key in [...scenePicks, if (!scenePicks.contains(_icon)) _icon])
+            _IconChoice(icon: sceneIcon(key), label: 'Icona $key', selected: key == _icon, onTap: () => setState(() => _icon = key)),
         ],
-      ]);
-    } else {
-      children.addAll([
-        label('Nome'),
-        TextField(
-          controller: _name,
-          maxLength: 30,
-          textCapitalization: TextCapitalization.sentences,
-          style: c.text(TextScale.md, color: c.textBody),
-          decoration: const InputDecoration(hintText: 'Es. Sera', counterText: ''),
+      ),
+      const SizedBox(height: 22),
+      Text('Cosa fa', style: c.text(TextScale.md, weight: FontWeight.w600, color: c.textStrong)),
+      const SizedBox(height: 4),
+      Text("Per ogni cosa: la lascia com'è, la spegne o la accende. Quello che non tocca resta come è.", style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
+      for (final (floor, rows) in floors) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 2),
+          child: Text(floor.toUpperCase(), style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption).copyWith(letterSpacing: 0.9)),
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final key in [...scenePicks, if (!scenePicks.contains(_icon)) _icon])
-              _IconChoice(icon: sceneIcon(key), label: 'Icona $key', selected: key == _icon, onTap: () => setState(() => _icon = key)),
-          ],
-        ),
-        const SizedBox(height: 22),
-        Text('Cosa fa', style: c.text(TextScale.md, weight: FontWeight.w600, color: c.textStrong)),
-        const SizedBox(height: 4),
-        Text("Per ogni cosa: la lascia com'è, la spegne o la accende. Quello che non tocca resta come è.", style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
-        for (final (floor, rows) in floors) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 2),
-            child: Text(floor.toUpperCase(), style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption).copyWith(letterSpacing: 0.9)),
-          ),
-          for (final r in rows)
-            if (r.heating)
-              _HeatLine(row: r, heating: _heat, proposed: _proposedHeat, onChanged: (h) => setState(() => _heat = h))
-            else
-              _SceneLine(
-                row: r,
-                pick: r.tv ? (_tv == null ? null : (on: _tv!, level: null)) : _picks[r.key],
-                onChanged: (p) => setState(() {
-                  if (r.tv) {
-                    _tv = p?.on;
-                  } else if (p == null) {
-                    _picks.remove(r.key);
-                  } else {
-                    _picks[r.key] = p;
-                  }
-                }),
-              ),
-        ],
-        if (floors.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('Nessuna luce in una stanza: le stanze si scelgono in Impostazioni.', style: c.text(TextScale.sm, color: c.caption))),
-        const SizedBox(height: 18),
-        InkWell(
-          onTap: () => setState(() => _auto = !_auto),
-          borderRadius: BorderRadius.circular(6),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Row(
-              children: [
-                Expanded(child: Text('Parte anche da sola', style: c.text(TextScale.base, weight: FontWeight.w500, color: c.textStrong))),
-                CasaSwitch(value: _auto, label: 'Parte anche da sola', onChanged: (v) => setState(() => _auto = v)),
-              ],
+        for (final r in rows)
+          if (r.heating)
+            _HeatLine(row: r, heating: _heat, proposed: _proposedHeat, onChanged: (h) => setState(() => _heat = h))
+          else
+            _SceneLine(
+              row: r,
+              pick: r.tv ? (_tv == null ? null : (on: _tv!, level: null)) : _picks[r.key],
+              onChanged: (p) => setState(() {
+                if (r.tv) {
+                  _tv = p?.on;
+                } else if (p == null) {
+                  _picks.remove(r.key);
+                } else {
+                  _picks[r.key] = p;
+                }
+              }),
             ),
+      ],
+      if (floors.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('Nessuna luce in una stanza: le stanze si scelgono in Impostazioni, «Luci e stanze».', style: c.text(TextScale.sm, color: c.caption))),
+      const SizedBox(height: 18),
+      InkWell(
+        onTap: () => setState(() => _auto = !_auto),
+        borderRadius: BorderRadius.circular(6),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Expanded(child: Text('Parte anche da sola', style: c.text(TextScale.base, weight: FontWeight.w500, color: c.textStrong))),
+              CasaSwitch(value: _auto, label: 'Parte anche da sola', onChanged: (v) => setState(() => _auto = v)),
+            ],
           ),
         ),
-        if (_auto)
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (scenes.sunset != null) ...[
-                  PillTabs(labels: const ["A un'ora", 'Al tramonto'], selected: _sunset ? 1 : 0, onSelect: (i) => setState(() => _sunset = i == 1)),
-                  const SizedBox(height: 12),
+      ),
+      if (_auto)
+        Container(
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: c.surfaceKpi, borderRadius: BorderRadius.circular(10)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (scenes.sunset != null) ...[
+                PillTabs(labels: const ["A un'ora", 'Al tramonto'], selected: _sunset ? 1 : 0, onSelect: (i) => setState(() => _sunset = i == 1)),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var d = 1; d <= 7; d++)
+                    _DayChip(
+                      letter: const ['L', 'M', 'M', 'G', 'V', 'S', 'D'][d - 1],
+                      name: const ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'][d - 1],
+                      selected: _days.contains(d),
+                      onTap: () => setState(() => _days.contains(d) ? _days.remove(d) : _days.add(d)),
+                    ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              if (_sunset && scenes.sunset != null)
+                Text('Oggi il tramonto è alle ${hhmm(scenes.sunset!)}: il server lo calcola ogni giorno.', style: c.text(TextScale.sm, leading: 1.45, color: c.caption))
+              else
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    for (var d = 1; d <= 7; d++)
-                      _DayChip(
-                        letter: const ['L', 'M', 'M', 'G', 'V', 'S', 'D'][d - 1],
-                        name: const ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'][d - 1],
-                        selected: _days.contains(d),
-                        onTap: () => setState(() => _days.contains(d) ? _days.remove(d) : _days.add(d)),
-                      ),
+                    Expanded(child: Text('Alle', style: c.text(TextScale.sm, color: c.caption))),
+                    CasaIconButton(icon: Icons.remove_rounded, tooltip: '30 minuti prima', size: 40, onPressed: () => setState(() => _at = (_at - 30) % 1440)),
+                    SizedBox(width: 72, child: Text(hhmm(_at), textAlign: TextAlign.center, style: c.mono(TextScale.lg, color: c.textStrong))),
+                    CasaIconButton(icon: Icons.add_rounded, tooltip: '30 minuti dopo', size: 40, onPressed: () => setState(() => _at = (_at + 30) % 1440)),
                   ],
                 ),
-                const SizedBox(height: 12),
-                if (_sunset && scenes.sunset != null)
-                  Text('Oggi il tramonto è alle ${hhmm(scenes.sunset!)}: il server lo calcola ogni giorno.', style: c.text(TextScale.sm, leading: 1.45, color: c.caption))
-                else
-                  Row(
-                    children: [
-                      Expanded(child: Text('Alle', style: c.text(TextScale.sm, color: c.caption))),
-                      CasaIconButton(icon: Icons.remove_rounded, tooltip: '30 minuti prima', size: 40, onPressed: () => setState(() => _at = (_at - 30) % 1440)),
-                      SizedBox(width: 72, child: Text(hhmm(_at), textAlign: TextAlign.center, style: c.mono(TextScale.lg, color: c.textStrong))),
-                      CasaIconButton(icon: Icons.add_rounded, tooltip: '30 minuti dopo', size: 40, onPressed: () => setState(() => _at = (_at + 30) % 1440)),
-                    ],
-                  ),
-                if (scenes.sunset == null) ...[
-                  const SizedBox(height: 8),
-                  Text('Per farla partire al tramonto, il server deve sapere dov\'è la casa (CASA_LAT e CASA_LON).', style: c.text(TextScale.xs, leading: 1.45, color: c.caption)),
-                ],
+              if (scenes.sunset == null) ...[
+                const SizedBox(height: 8),
+                Text('Per farla partire al tramonto, il server deve sapere dov\'è la casa (CASA_LAT e CASA_LON).', style: c.text(TextScale.xs, leading: 1.45, color: c.caption)),
               ],
-            ),
+            ],
           ),
-      ]);
-    }
-
-    children.addAll([
+        ),
       const SizedBox(height: 20),
       Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -570,37 +514,33 @@ class _ScenePageState extends ConsumerState<ScenePage> {
         child: Text(_summary(floors, scenes.sunset), style: c.text(TextScale.base, leading: 1.45, color: c.textStrong)),
       ),
       const SizedBox(height: 24),
-      if (_arrival)
-        CasaButton(label: 'Salva per tutti', kind: ButtonKind.primary, size: ButtonSize.lg, busy: _busy, expand: true, onPressed: _busy ? null : _save)
-      else ...[
-        Row(
-          children: [
-            Expanded(child: CasaButton(label: 'Prova adesso', size: ButtonSize.lg, busy: _trying, expand: true, onPressed: _busy || _trying ? null : _try)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: CasaButton(
-                label: editing ? 'Salva modifiche' : 'Salva scena',
-                kind: ButtonKind.primary,
-                size: ButtonSize.lg,
-                busy: _busy,
-                expand: true,
-                onPressed: _busy ? null : _save,
-              ),
+      Row(
+        children: [
+          Expanded(child: CasaButton(label: 'Prova adesso', size: ButtonSize.lg, busy: _trying, expand: true, onPressed: _busy || _trying ? null : _try)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: CasaButton(
+              label: editing ? 'Salva modifiche' : 'Salva scena',
+              kind: ButtonKind.primary,
+              size: ButtonSize.lg,
+              busy: _busy,
+              expand: true,
+              onPressed: _busy ? null : _save,
             ),
-          ],
-        ),
-        if (editing) ...[
-          const SizedBox(height: 8),
-          CasaButton(
-            label: _confirmRemove ? 'Tocca di nuovo per togliere' : 'Togli la scena',
-            icon: Icons.delete_outline_rounded,
-            kind: ButtonKind.ghost,
-            expand: true,
-            onPressed: _busy ? null : _remove,
           ),
         ],
+      ),
+      if (editing) ...[
+        const SizedBox(height: 8),
+        CasaButton(
+          label: _confirmRemove ? 'Tocca di nuovo per togliere' : 'Togli la scena',
+          icon: Icons.delete_outline_rounded,
+          kind: ButtonKind.ghost,
+          expand: true,
+          onPressed: _busy ? null : _remove,
+        ),
       ],
-    ]);
+    ];
 
     return Scaffold(
       backgroundColor: c.bgApp,
@@ -832,59 +772,6 @@ class _Tri extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Una luce di «Entro in casa»: accesa o no, con la luminosità per un dimmer.
-class _ArrivalLine extends StatelessWidget {
-  const _ArrivalLine({required this.row, required this.pick, required this.onChanged});
-
-  final _Row row;
-  final _Pick? pick;
-  final ValueChanged<_Pick?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Casa.of(context);
-    final on = pick?.on ?? false;
-    final level = pick?.level ?? row.level ?? 80;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.divider))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.base, color: c.textStrong)),
-                    Text(row.where, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.caption)),
-                  ],
-                ),
-              ),
-              CasaSwitch(value: on, label: 'Accende ${row.name}', onChanged: (v) => onChanged(v ? (on: true, level: row.dimmer ? level : null) : null)),
-            ],
-          ),
-          if (row.dimmer && on)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text('Luminosità', style: c.text(TextScale.xs, color: c.caption)),
-                  const SizedBox(width: 6),
-                  CasaIconButton(icon: Icons.remove_rounded, tooltip: 'Meno luce: ${row.name}', outline: true, size: 36, iconSize: 18, onPressed: level > 5 ? () => onChanged((on: true, level: level - 5)) : null),
-                  SizedBox(width: 52, child: Text('$level%', textAlign: TextAlign.center, style: c.mono(TextScale.base, color: c.textStrong))),
-                  CasaIconButton(icon: Icons.add_rounded, tooltip: 'Più luce: ${row.name}', outline: true, size: 36, iconSize: 18, onPressed: level < 100 ? () => onChanged((on: true, level: level + 5)) : null),
-                ],
               ),
             ),
         ],

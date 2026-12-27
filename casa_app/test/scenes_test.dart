@@ -239,15 +239,50 @@ void main() {
 
     await tester.longPress(action('Entro in casa'));
     await tester.pumpAndSettle();
-    expect(find.text('Scena di casa · uguale su tutti i telefoni'), findsOneWidget);
-    expect(find.text('Entro in casa accende Luce garage e Faretti. Le altre luci restano come sono.'), findsOneWidget);
-    final lampada = find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accende Lampada');
-    await tester.ensureVisible(lampada);
-    await tester.tap(lampada);
+    expect(find.text('Le luci che si accendono quando tocchi «Entro in casa». Uguali per tutti i telefoni.'), findsOneWidget);
+    Finder light(String name) => find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accende $name');
+    bool on(String name) => tester.widget<CasaSwitch>(light(name)).value;
+    expect((on('Luce garage'), on('Lampada'), on('Faretti')), (true, false, true));
+    expect(find.text('Luminosità'), findsNothing);
+    // la Lampada si regola: parte da com'è adesso
+    await tester.tap(light('Lampada'));
+    await tester.pumpAndSettle();
+    expect(find.text('35%'), findsOneWidget);
+    await tester.tap(find.byTooltip('Meno luce: Lampada'));
+    await tester.pumpAndSettle();
+    await tester.tap(light('Luce garage'));
     await tester.pumpAndSettle();
     await tapText(tester, 'Salva per tutti');
-    expect((server.bodies['PATCH scenes/entro'] as Map)['luci'], hasLength(3));
+    expect((server.bodies['PATCH scenes/entro'] as Map)['luci'], [
+      {'dispositivo': 'c4dd57000002', 'uscita': 1, 'accesa': true, 'luminosita': null},
+      {'dispositivo': 'c4dd57000003', 'uscita': 0, 'accesa': true, 'luminosita': 30},
+    ]);
     expect(find.text('«Entro in casa» salvata per tutti i telefoni'), findsOneWidget);
+    expect(find.text('Salva per tutti'), findsNothing); // la pagina si è chiusa
+    expect(action('Entro in casa'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('«Entro in casa» da Impostazioni: l\'elenco dice cosa accende, senza luci non si salva', (tester) async {
+    final server = await openCasa(tester);
+    await tester.tap(find.byTooltip('Profilo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Impostazioni'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accende Luce garage e Faretti'), findsOneWidget);
+    await tapText(tester, 'Entro in casa');
+    for (final name in ['Luce garage', 'Faretti']) {
+      await tester.tap(find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accende $name'));
+      await tester.pumpAndSettle();
+    }
+    await tapText(tester, 'Salva per tutti');
+    expect(find.text('Scegli almeno una luce da accendere'), findsOneWidget);
+    expect(server.calls, isNot(contains('PATCH scenes/entro')));
+    await tester.tap(find.byWidgetPredicate((w) => w is CasaSwitch && w.label == 'Accende Faretti'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Salva per tutti');
+    expect(find.text('Accende Faretti'), findsOneWidget); // di nuovo nell'elenco
+    expect(find.text('CASA'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

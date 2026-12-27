@@ -294,6 +294,41 @@ void main() {
       expect(FloorFilter.casa.matches(rooms.firstWhere((r) => r.id == 'giardino')), isTrue);
     });
 
+    test('Impostazioni: le luci in una riga, i nomi delle uscite e i piani', () {
+      Map<String, dynamic> shelly(String id, String model, List<Map<String, dynamic>> channels, {Map<String, dynamic>? fault}) =>
+          {'id': id, 'model': model, 'name': '', 'online': fault == null, 'errore': fault, 'channels': channels};
+      final sala = shelly('a', 'SHDM-2', [{'id': 0, 'kind': 'light', 'label': 'LED sala', 'room': 'soggiorno'}]);
+      final cucina = shelly('b', 'SNSW-102P16EU', [{'id': 0, 'kind': 'switch', 'label': 'Led Cucina', 'room': 'cucina', 'insieme': [1]}]);
+      final albero = shelly('c', 'SNSW-102P16EU', [
+        {'id': 0, 'kind': 'switch', 'label': 'Albero di Natale', 'room': 'albero'},
+        {'id': 1, 'kind': 'switch', 'label': 'SNSW-102P16EU 2', 'room': null},
+      ]);
+      final fault = {'tipo': 'non_risponde', 'testo': 'La Shelly «Led Cucina» non risponde', 'dal': DateTime(2026, 12, 14, 9, 5).millisecondsSinceEpoch / 1000};
+      final casa = devicesFromJson([sala, cucina, albero]);
+
+      expect([for (final d in casa) d.title], ['LED sala', 'Led Cucina', 'Albero di Natale']); // non i codici
+      expect([for (final d in casa) for (final ch in d.channels) outputName(DeviceChannel(d, ch))], ['LED sala', 'Led Cucina', 'Albero di Natale', 'Uscita 2']);
+      expect([for (final d in casa) d.channels.first.joined], [0, 1, 0]);
+      final rooms = [for (final r in (fixture('rooms.json') as Map<String, dynamic>)['rooms'] as List<dynamic>) Room.fromJson(r as Map<String, dynamic>)];
+      expect([for (final (floor, items) in outputsByFloor(rooms, casa)) (floor, [for (final (i, room) in items) '${i.channel.label}/${room == null ? '' : roomText(room)}'].join(', '))], [
+        ('Primo piano', 'Led Cucina/Cucina, LED sala/Soggiorno, Albero di Natale/Ai piedi della scala'),
+        ('Senza stanza', 'SNSW-102P16EU 2/'),
+      ]);
+
+      expect(lightsLine(casa), ('3 luci, rispondono tutte', Mood.neutral)); // l'uscita libera non conta
+      expect(lightsLine(devicesFromJson([sala])), ('1 luce, risponde', Mood.neutral));
+      expect(lightsLine(const []), ('Nessuna luce trovata', Mood.neutral));
+      expect(lightsLine(devicesFromJson([shelly('d', 'SHDM-2', [{'id': 0, 'kind': 'light', 'label': 'SHDM-2'}])])), ('Scegli dove sono le luci', Mood.warn));
+      final rotta = shelly('b', 'SNSW-102P16EU', cucina['channels'] as List<Map<String, dynamic>>, fault: fault);
+      expect(lightsLine(devicesFromJson([sala, rotta, albero])), ('Led Cucina: non risponde', Mood.danger));
+      expect(lightsLine(devicesFromJson([shelly('a', 'SHDM-2', const [], fault: fault), rotta])), ('2 hanno un problema', Mood.danger));
+      final since = devicesFromJson([rotta]).single.problem!.since!;
+      expect((sinceText(since, DateTime(2026, 12, 14, 10)), sinceText(since, DateTime(2026, 12, 15))), ('Dalle 9:05', 'Dal 14 dicembre alle 9:05'));
+
+      expect((listed(const []), listed(['A']), listed(['A', 'B']), listed(['A', 'B', 'C'])), ('', 'A', 'A e B', 'A, B e C'));
+      expect((versionText('20261227-144622'), versionText(''), versionText('prova')), ('app del 27 dicembre, 14:46', null, null));
+    });
+
     test('la data e il saluto in alto', () {
       expect(longDate(DateTime(2026, 12, 14)), 'Lunedì 14 dicembre');
       expect(longDate(DateTime(2027, 1, 3)), 'Domenica 3 gennaio');

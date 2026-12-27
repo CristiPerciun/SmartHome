@@ -26,7 +26,7 @@ import '../state/scenes.dart';
 import '../state/tv.dart';
 import '../state/view.dart';
 import '../theme.dart';
-import 'arrival_sheet.dart';
+import 'arrival.dart';
 import 'channel_page.dart';
 import 'floor_bar.dart';
 import 'gas.dart';
@@ -82,8 +82,6 @@ class CasaScreen extends ConsumerWidget {
     );
   }
 }
-
-void openSettings(BuildContext context) => Navigator.of(context).push(riseRoute<void>((_) => const SettingsPage()));
 
 /// Il telefono: il contenuto sta in basso, sopra la barra delle schede, alto quanto serve (le carte di
 /// «Casa», o le luci del piano scelto); la casa 3D prende tutto lo spazio sopra. Se le luci di un piano
@@ -705,7 +703,7 @@ class _SharedArriveTile extends ConsumerWidget {
     Future<void> arrive() async {
       var s = scene;
       if (s.lights.isEmpty) {
-        if (!await openScene(context, scene: s)) return;
+        if (!await openArrival(context)) return;
         final saved = ref.read(scenesProvider).arrival;
         if (saved == null || saved.lights.isEmpty) return;
         s = saved;
@@ -725,7 +723,7 @@ class _SharedArriveTile extends ConsumerWidget {
       active: sceneActive(scene, devices),
       busy: busy,
       onTap: arrive,
-      onLongPress: () => openScene(context, scene: scene),
+      onLongPress: () => openArrival(context),
     );
   }
 }
@@ -755,7 +753,7 @@ class _RowList extends ConsumerWidget {
             title: anyRoom ? 'Nessuna luce su questo piano' : 'Nessuna luce nelle stanze',
             message: none
                 ? 'Il server non ha ancora trovato Shelly sulla rete di casa.'
-                : 'In Impostazioni scegli la stanza di ogni luce.',
+                : 'In Impostazioni, «Luci e stanze», scegli dove si trova ogni luce.',
           ),
           if (tv) ...[const SizedBox(height: 16), const TvRow()],
           if (heating) ...[SizedBox(height: tv ? 0 : 16), const ThermostatRow()],
@@ -798,7 +796,7 @@ class _EmptyNote extends StatelessWidget {
         const SizedBox(height: 2),
         Text(message, style: c.text(TextScale.sm, color: c.caption)),
         const SizedBox(height: 12),
-        CasaButton(label: 'Apri Impostazioni', icon: Icons.settings_outlined, size: ButtonSize.sm, onPressed: () => openSettings(context)),
+        CasaButton(label: 'Luci e stanze', icon: Icons.settings_outlined, size: ButtonSize.sm, onPressed: () => openSettings(context, topic: SettingsTopic.lights)),
       ],
     );
   }

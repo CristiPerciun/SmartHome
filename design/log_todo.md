@@ -131,6 +131,13 @@
    - Chi riceve gli avvisi ad app chiusa è `web/avvisi/sw.js`. Sta in una cartella sua perché Flutter, a ogni avvio, toglie i service worker della pagina.
    - Il messaggio ha il formato che gli iPhone recenti mostrano da soli («Declarative Web Push»); gli altri lo passano al service worker.
 
+21. **Le Impostazioni per categorie** (27/12, sera). Tutte le voci stavano in una pagina sola, lunga. Bozze sul canvas «Impostazioni — bozze» (https://claude.ai/artifact/NaAaAHjt4eHZrLU54qUeae), tre modi: elenco, tessere, schede; costruita la A.
+   - **L'elenco** sta in uno schermo: l'account in cima, «Casa» (Luci e stanze, Entro in casa), «Questo telefono» (Avvisi, Aspetto). Ogni voce dice com'è messa e apre la sua pagina, che entra da destra. In fondo se il server risponde e di quando è l'app.
+   - **Luci e stanze:** prima c'era una carta per Shelly, intitolata con il codice («SNSW-102P16EU»), perché le Shelly di casa non hanno un nome loro. Ora si leggono i nomi delle luci, piano per piano; quella che non va è in cima, con da quando e che cosa fare; codici e indirizzi stanno in «Dati tecnici». Un'uscita libera sta sotto «Senza stanza», senza allarmi.
+   - **Entro in casa** ha la stessa pagina dalle Impostazioni e dalla sua tessera nella Casa (`arrival.dart`); il foglio delle scene non se ne occupa più.
+   - **Aspetto:** il tema si sceglie guardandolo.
+   - Sullo schermo largo l'elenco resta a sinistra e la pagina si apre accanto.
+
 ## File
 
 | File | Cos'è |

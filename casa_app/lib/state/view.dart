@@ -7,6 +7,7 @@ import '../house.dart';
 import '../models.dart';
 import 'focus.dart';
 import 'home.dart';
+import 'scenes.dart';
 import 'settings.dart';
 
 /// La scheda del piano scelta con le schede o toccando una finestra della casa 3D. Torna a «Casa»
@@ -52,6 +53,15 @@ final arrivalLightsProvider = Provider.autoDispose<List<DeviceChannel>>((ref) {
         if (i.channel.isLight) i.key: i,
   };
   return [for (final k in keys) ?all[k]];
+});
+
+/// I nomi delle luci che «Entro in casa» accende: quelle della scena del server o, con un server di prima delle scene,
+/// quelle scelte su questo telefono.
+final arrivalNamesProvider = Provider.autoDispose<List<String>>((ref) {
+  final shared = ref.watch(scenesProvider.select((s) => s.supported ? s.arrival : null));
+  if (shared == null) return [for (final i in ref.watch(arrivalLightsProvider)) i.channel.label];
+  final labels = {for (final g in ref.watch(roomGroupsProvider)) for (final i in g.items) i.key: i.channel.label};
+  return [for (final l in shared.lights) if (l.on) ?labels[l.key]];
 });
 
 /// Le schede da mostrare: «Fuori» solo se in giardino c'è qualcosa.

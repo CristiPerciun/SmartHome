@@ -1,12 +1,14 @@
 // Le schermate con il server e l'accesso finti: la Casa della bozza «A · Orizzonte» (telefono e schermo
 // largo) con le carte di stato e le azioni piccole, «Entro in casa» con la scelta delle luci, le schede
-// dei piani con le righe delle luci, la pagina «Regola» di un dimmer, Impostazioni dal pulsante in alto
-// con il foglio «nome e stanza», il tema, l'accesso e la sessione chiusa.
+// dei piani con le righe delle luci, la pagina «Regola» di un dimmer, Impostazioni con le voci per categoria
+// (telefono e schermo largo) e il foglio «nome e stanza», il tema, l'accesso e la sessione chiusa.
 import 'package:casa_app/main.dart';
+import 'package:casa_app/state/home.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/ui/account_sheets.dart';
 import 'package:casa_app/theme.dart';
-import 'package:casa_app/ui/arrival_sheet.dart';
+import 'package:casa_app/ui/arrival.dart';
+import 'package:casa_app/ui/assign_sheet.dart';
 import 'package:casa_app/ui/floor_bar.dart';
 import 'package:casa_app/ui/home_page.dart';
 import 'package:casa_app/ui/house_3d.dart';
@@ -477,19 +479,102 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Impostazioni dal pulsante in alto: elenco, Shelly che non risponde, nome e stanza di una luce', (tester) async {
-    screen(tester, const Size(430, 2600));
+  testWidgets('Impostazioni: le voci sotto la loro categoria, ognuna con scritto com\'è', (tester) async {
+    screen(tester, const Size(390, 844));
+    final server = FakeServer();
+    await tester.pumpWidget(app(server, const HomePage(), auth: FakeAuth(name: 'Cristian')));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester);
+    for (final text in [
+      'Cristian', 'Account, nome e password',
+      'CASA', 'Luci e stanze', 'Portico: vuole la password', 'Entro in casa', 'Scegli le luci da accendere',
+      'QUESTO TELEFONO', 'Avvisi', 'Non con questo browser', 'Aspetto', 'Tema scuro',
+      'Server di casa collegato',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    // sta tutto in uno schermo, senza scorrere, e niente di quello che sta dentro le voci
+    expect(tester.getBottomLeft(find.text('Server di casa collegato')).dy, lessThan(844));
+    for (final text in ['Lampadario', 'Automatico', "Esci dall'account"]) {
+      expect(find.text(text), findsNothing, reason: text);
+    }
+
+    // ogni voce apre la sua pagina, e indietro si torna all'elenco
+    final voice = tester.ensureSemantics();
+    for (final (topic, inside) in [('Luci e stanze', 'Lampadario'), ('Entro in casa', 'Scegli le luci'), ('Avvisi', 'Su questo telefono'), ('Aspetto', 'Automatico'), ('Cristian', "Esci dall'account")]) {
+      await tapText(tester, topic);
+      expect(find.text(inside), findsOneWidget, reason: topic);
+      expect(find.text('Impostazioni'), findsNothing, reason: topic);
+      // per il lettore di schermo il titolo e la freccia sono due cose, non una sola con tutta la pagina
+      final title = topic == 'Cristian' ? 'Account' : topic;
+      expect(tester.getSemantics(find.text(title).first).label, title);
+      expect(tester.getSemantics(find.byTooltip('Indietro')), isSemantics(tooltip: 'Indietro', label: '', isButton: true, hasTapAction: true));
+      await tester.tap(find.byTooltip('Indietro'));
+      await tester.pumpAndSettle();
+      expect(find.text('Impostazioni'), findsOneWidget, reason: topic);
+    }
+
+    voice.dispose();
+
+    // il server si perde: lo dice in fondo, e le voci restano come le ha lette
+    server.down = true;
+    final container = ProviderScope.containerOf(tester.element(find.byType(SettingsPage)));
+    await container.read(homeProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Il server di casa non risponde'), findsOneWidget);
+    expect(find.text('Portico: vuole la password'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Impostazioni sullo schermo largo: l\'elenco a sinistra e la pagina accanto', (tester) async {
+    screen(tester, const Size(1280, 900));
+    await tester.pumpWidget(app(FakeServer(scenes: FakeServer.casaScenes()), const HomePage()));
+    await tester.pumpAndSettle();
+    await openSettingsPage(tester);
+    final list = tester.getRect(find.text('Impostazioni'));
+    expect(find.text('Lampadario'), findsOneWidget); // si parte da «Luci e stanze»
+    expect(tester.getTopLeft(find.text('Lampadario')).dx, greaterThan(372));
+    for (final (topic, inside) in [('Avvisi', 'Su questo telefono'), ('Aspetto', 'Automatico'), ('Il tuo account', "Esci dall'account"), ('Entro in casa', 'Salva per tutti')]) {
+      await tester.tap(find.text(topic).first);
+      await tester.pumpAndSettle();
+      expect(find.text(inside), findsOneWidget, reason: topic);
+      expect(tester.getRect(find.text('Impostazioni')), list, reason: topic); // l'elenco resta fermo
+      expect(find.byTooltip('Indietro'), findsNothing, reason: topic);
+    }
+    // salvando si resta lì
+    await tapText(tester, 'Salva per tutti');
+    expect(find.text('«Entro in casa» salvata per tutti i telefoni'), findsOneWidget);
+    expect(find.text('Salva per tutti'), findsOneWidget);
+    await tester.tap(find.byTooltip('Torna alla casa'));
+    await tester.pumpAndSettle();
+    expect(actionOf('Esco di casa'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('«Luci e stanze»: le luci per piano, quella che non risponde, nome e stanza di una luce', (tester) async {
+    screen(tester, const Size(430, 1600));
     final server = FakeServer();
     await tester.pumpWidget(app(server, const HomePage()));
     await tester.pumpAndSettle();
     await openSettingsPage(tester);
+    await tapText(tester, 'Luci e stanze');
 
-    expect(find.text('5 Shelly sulla rete di casa · 1 non risponde'), findsOneWidget);
-    expect(find.textContaining('SHELLY_PASSWORD', findRichText: true), findsOneWidget);
-    expect(find.text('Interruttore · uscita 2'), findsOneWidget); // i Faretti
-    expect(find.text('Senza stanza'), findsOneWidget); // il Lampadario
+    expect(find.text('Una ha un problema'), findsOneWidget);
+    expect(find.text('La Shelly «Portico» chiede la password'), findsOneWidget);
+    expect(find.textContaining('SHELLY_PASSWORD'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    final order = ['PIANO TERRA', 'Luce garage', 'PRIMO PIANO', 'Tapparella', 'Faretti', 'SECONDO PIANO', 'Lampada', 'SENZA STANZA', 'Lampadario'];
+    expect([for (final t in order) top(t)], orderedEquals([for (final t in order) top(t)]..sort()));
+    expect(find.text('Camera sul retro, si regola'), findsOneWidget);
+    expect(find.text('Shelly Soggiorno'), findsOneWidget); // il Lampadario, senza stanza
+    // i codici e gli indirizzi stanno da parte
+    expect(find.textContaining('192.168.1.23'), findsNothing);
+    await tapText(tester, 'Dati tecnici delle Shelly');
+    expect(find.text('SNDM-0013US · 192.168.1.23'), findsOneWidget);
+    await tapText(tester, 'Cerca');
+    expect(find.text('Trovate 5 Shelly'), findsOneWidget);
 
-    await tester.tap(find.text('Lampadario'));
+    await tapText(tester, 'Lampadario');
     await tester.pumpAndSettle();
     expect(find.text('Shelly Soggiorno · uscita 1'), findsOneWidget);
     expect(find.text('Tocca la stanza dove si trova la luce'), findsOneWidget);
@@ -515,6 +600,8 @@ void main() {
     expect(server.bodies['PATCH devices/c4dd57000002/channels/0'], {'room': 'giardino', 'label': 'Lampadario'});
     expect(find.text('Lampadario: Giardino'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Torna alla casa'));
     await tester.pumpAndSettle();
     expect(actionOf('Esco di casa'), findsOneWidget);
@@ -527,16 +614,17 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides: fakes(FakeServer(), auth: auth), child: const CasaApp()));
     await tester.pumpAndSettle();
     await openSettingsPage(tester);
+    await tapText(tester, 'Cristian');
 
-    await tapText(tester, 'Cambia nome');
+    await tapText(tester, 'Nome');
     await tester.enterText(find.descendant(of: find.byType(NameSheet), matching: find.byType(TextField)), ' Doina ');
     await tapText(tester, 'Salva');
     expect(find.byType(NameSheet), findsNothing);
     expect(auth.name, 'Doina');
     expect(find.text('Nome cambiato'), findsOneWidget);
-    expect(find.text('Doina'), findsNWidgets(2)); // nella carta e nella riga del nome
+    expect(find.text('Doina'), findsNWidgets(2)); // in cima e nella riga del nome
 
-    await tapText(tester, 'Cambia password');
+    await tapText(tester, 'Password');
     final fields = find.descendant(of: find.byType(PasswordSheet), matching: find.byType(TextField));
     await tester.enterText(fields.at(0), 'giusta');
     await tester.enterText(fields.at(1), 'nuova-password');
@@ -610,9 +698,13 @@ void main() {
     expect(prefs.read('casa.tema'), 'scuro');
 
     await openSettingsPage(tester);
+    await tapText(tester, 'Aspetto');
     await tapText(tester, 'Automatico');
     expect(dark(), isFalse); // il sistema dei test è chiaro
     expect(prefs.read('casa.tema'), 'automatico');
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tema automatico'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -645,7 +737,7 @@ void main() {
     expect(auth.remembered, isFalse); // la sessione finirà chiudendo l'app
 
     await openSettingsPage(tester);
-    await tester.scrollUntilVisible(find.text("Esci dall'account"), 300);
+    await tapText(tester, 'Il tuo account');
     expect(find.text('io@casa.test'), findsOneWidget); // l'account collegato
     await tapText(tester, "Esci dall'account");
     expect(find.text('Entra'), findsOneWidget);

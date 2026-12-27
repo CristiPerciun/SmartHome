@@ -1,5 +1,6 @@
 // Gli avvisi sul telefono: quando si possono accendere e cosa dire quando no, i gruppi, la prova, il telefono che resta
 // segnato sul server a ogni apertura, e la pagina giusta quando si tocca un avviso.
+import 'package:casa_app/models.dart';
 import 'package:casa_app/state/notices.dart';
 import 'package:casa_app/state/phone_push.dart';
 import 'package:casa_app/state/phone_push_stub.dart';
@@ -7,6 +8,7 @@ import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/ui/gas.dart';
 import 'package:casa_app/ui/heating_page.dart';
 import 'package:casa_app/ui/home_page.dart';
+import 'package:casa_app/ui/notices.dart';
 import 'package:casa_app/ui/settings_page.dart';
 import 'package:casa_app/ui/widgets.dart';
 import 'package:flutter/material.dart';
@@ -27,13 +29,13 @@ Future<void> press(WidgetTester tester, Finder what) async {
   await tester.pumpAndSettle();
 }
 
-/// Impostazioni su un telefono, con gli avvisi del server come sono davvero ([old]: un server che non li manda).
-Future<FakeServer> openSettingsOf(WidgetTester tester, MemoryPhonePush push, {MemoryPrefsStore? prefs, bool old = false}) async {
+/// La pagina «Avvisi» su un telefono, con gli avvisi del server come sono davvero ([old]: un server che non li manda).
+Future<FakeServer> openNotices(WidgetTester tester, MemoryPhonePush push, {MemoryPrefsStore? prefs, bool old = false}) async {
   tester.view.physicalSize = const Size(430, 3000);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   final server = FakeServer()..notices = old ? null : FakeServer.phoneNotices();
-  await tester.pumpWidget(app(server, const SettingsPage(), prefs: prefs, push: push));
+  await tester.pumpWidget(app(server, const SettingsTopicPage(SettingsTopic.notices), prefs: prefs, push: push));
   await tester.pumpAndSettle();
   return server;
 }
@@ -43,7 +45,7 @@ void main() {
 
   testWidgets('accenderli chiede il permesso e segna il telefono; poi si scelgono i gruppi e si prova', (tester) async {
     final push = MemoryPhonePush(support: PushSupport.ready), prefs = MemoryPrefsStore();
-    final server = await openSettingsOf(tester, push, prefs: prefs);
+    final server = await openNotices(tester, push, prefs: prefs);
     Map<String, dynamic> sent(String call) => server.bodies[call] as Map<String, dynamic>;
     expect(isOn(tester, label), isFalse);
     expect(find.text('Gas di oggi'), findsNothing);
@@ -77,7 +79,7 @@ void main() {
 
   testWidgets('quando non si può, dice perché e cosa fare', (tester) async {
     Future<void> says(MemoryPhonePush push, String text, {bool old = false}) async {
-      await openSettingsOf(tester, push, old: old);
+      await openNotices(tester, push, old: old);
       expect(find.textContaining(text), findsOneWidget);
       expect(toggle(label), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -90,7 +92,7 @@ void main() {
 
     // rifiutati quando li si chiede
     final push = MemoryPhonePush(support: PushSupport.ready, answer: PushPermission.denied);
-    final server = await openSettingsOf(tester, push);
+    final server = await openNotices(tester, push);
     await press(tester, toggle(label));
     expect(find.text('Il telefono ha bloccato gli avvisi'), findsOneWidget);
     expect(find.textContaining('Il telefono li ha bloccati'), findsOneWidget);
@@ -100,7 +102,7 @@ void main() {
 
   testWidgets("un abbonamento che non riesce non resta a metà", (tester) async {
     final push = MemoryPhonePush(support: PushSupport.ready)..error = StateError('niente rete'), prefs = MemoryPrefsStore();
-    await openSettingsOf(tester, push, prefs: prefs);
+    await openNotices(tester, push, prefs: prefs);
     await press(tester, toggle(label));
     expect(find.textContaining('non è riuscito ad accendere gli avvisi'), findsOneWidget);
     expect((isOn(tester, label), prefs.read('casa.avvisi')), (false, null));
@@ -154,18 +156,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HeatingPage), findsNothing);
     expect(find.byType(GasPage), findsOneWidget);
+    // la pagina «Avvisi», con sotto l'elenco di Impostazioni
     push.tap('avvisi');
     await tester.pumpAndSettle();
+    expect(find.text('Su questo telefono'), findsOneWidget);
+    await tester.tap(find.byTooltip('Indietro'));
+    await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text('Spenti'), findsOneWidget);
+    push.tap('avvisi');
+    await tester.pumpAndSettle();
     push.tap('luci');
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
+    expect(find.byType(SettingsTopicPage, skipOffstage: false), findsNothing);
     expect(find.byType(CasaScreen), findsOneWidget);
     expect(push.takeOpening(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  test('lo stato parte da quello che il telefono sa', () {
+  test('come stanno gli avvisi, in una riga', () {
     expect(const NoticesState().on, isFalse);
+    const ready = PushSupport.ready;
+    final info = NoticesInfo.fromJson(FakeServer.phoneNotices());
+    expect([
+      noticesLine(const NoticesState()),
+      noticesLine(const NoticesState(support: PushSupport.install)),
+      noticesLine(const NoticesState(support: ready)),
+      noticesLine(const NoticesState(support: ready, permission: PushPermission.denied, on: true)),
+      noticesLine(const NoticesState(support: ready, on: true, kinds: {'gas'})),
+      noticesLine(NoticesState(support: ready, on: true, kinds: const {'gas', 'luci', 'raspberry'}, info: info, loaded: true)),
+    ], ['Non con questo browser', "Solo dall'app nella schermata Home", 'Spenti', 'Bloccati dal telefono', 'Accesi', 'Accesi, 3 gruppi su 4']);
   });
 }

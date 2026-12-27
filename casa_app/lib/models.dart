@@ -30,6 +30,7 @@ class Channel {
     this.position,
     this.state,
     this.power,
+    this.joined = 0,
     this.problem,
   });
 
@@ -44,6 +45,7 @@ class Channel {
         position: (json['position'] as num?)?.toInt(),
         state: json['state'] as String?,
         power: (json['power'] as num?)?.toDouble(),
+        joined: (json['insieme'] as List<dynamic>?)?.length ?? 0,
         problem: DeviceProblem.fromJson(json['errore']),
       );
 
@@ -58,6 +60,9 @@ class Channel {
   final String? state;
   final double? power;
 
+  /// Quante altre uscite della stessa Shelly si comandano insieme a questa.
+  final int joined;
+
   /// Un guasto che dice la Shelly di questa uscita: troppo calda, troppo carico…
   final DeviceProblem? problem;
 
@@ -65,13 +70,6 @@ class Channel {
   bool get isLight => kind == 'switch' || kind == 'light';
   bool get isDimmer => kind == 'light';
   bool get isCover => kind == 'cover';
-
-  /// Il tipo di uscita come lo legge chi usa l'app.
-  String get kindName => switch (kind) {
-        'light' => 'Dimmer',
-        'cover' => 'Tapparella',
-        _ => 'Interruttore',
-      };
 
   Channel copyWith({bool? on, int? brightness}) => Channel(
         id: id,
@@ -84,6 +82,7 @@ class Channel {
         position: position,
         state: state,
         power: power,
+        joined: joined,
         problem: problem,
       );
 }
@@ -125,7 +124,12 @@ class Device {
   /// Perché non si legge, se il server lo dice.
   final DeviceProblem? problem;
 
-  String get title => name.isNotEmpty ? name : model;
+  /// Come si chiama per chi usa l'app: il suo nome, quello dato qui alle sue luci, o il modello.
+  String get title {
+    if (name.isNotEmpty) return name;
+    final lights = [for (final c in channels) if (c.room != null) c.label];
+    return lights.isEmpty ? model : lights.take(2).join(' e ');
+  }
 
   /// Copia con un'uscita cambiata: serve a muovere subito l'interruttore, prima della risposta.
   Device withChannel(int channelId, {bool? on, int? brightness}) => Device(
