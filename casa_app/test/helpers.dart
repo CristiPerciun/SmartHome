@@ -7,6 +7,9 @@ import 'dart:io';
 import 'package:casa_app/api.dart';
 import 'package:casa_app/state/auth.dart';
 import 'package:casa_app/state/home.dart';
+import 'package:casa_app/state/notices.dart';
+import 'package:casa_app/state/phone_push.dart';
+import 'package:casa_app/state/phone_push_stub.dart';
 import 'package:casa_app/state/session_store.dart';
 import 'package:casa_app/state/settings.dart';
 import 'package:casa_app/state/view.dart';
@@ -43,6 +46,14 @@ class FakeServer {
 
   /// Gli Smc per scenario ricevuti da POST gas/simulazione.
   final simulated = <Map<String, dynamic>>[];
+
+  /// Gli avvisi come li direbbe GET avvisi; null: un server di prima degli avvisi (404).
+  Map<String, dynamic>? notices;
+
+  static Map<String, dynamic> phoneNotices() => fixture('avvisi.json') as Map<String, dynamic>;
+
+  /// Se non è null, segnare il telefono e la prova rispondono con questo errore (503).
+  String? noticesError;
 
   /// Il dito sul touchpad: quello che riceve POST tv/puntatore.
   final pointer = <Map<String, dynamic>>[];
@@ -281,6 +292,14 @@ class FakeServer {
     if (path == 'scenes' || (path.startsWith('scenes/') && path != 'scenes/all-off')) {
       return _scenes(call, r.body.isEmpty ? null : jsonDecode(r.body) as Map<String, dynamic>);
     }
+    if (path == 'avvisi' || path.startsWith('avvisi/')) {
+      if (notices == null) return jsonResponse({'detail': 'Not Found'}, 404);
+      if (call == 'GET avvisi') return jsonResponse(notices);
+      final error = noticesError;
+      if (error != null) return jsonResponse({'detail': error}, 503);
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      return jsonResponse(path == 'avvisi/prova' ? {'ok': true} : {'attivo': path == 'avvisi/telefono', 'tipi': body['tipi'] ?? <String>[]});
+    }
     switch (call) {
       case 'GET rooms':
         return jsonResponse(fixture('rooms.json'));
@@ -388,16 +407,17 @@ class FakeAuth implements AuthService {
 DateTime testNow() => DateTime(2026, 12, 14, 10);
 
 /// Il server e l'accesso finti, preferenze in memoria, l'orologio fermo e niente aggiornamento ogni 4 secondi.
-List<Override> fakes(FakeServer server, {AuthService? auth, PrefsStore? prefs}) => [
+List<Override> fakes(FakeServer server, {AuthService? auth, PrefsStore? prefs, PhonePush? push}) => [
       authServiceProvider.overrideWithValue(auth ?? FakeAuth()),
       apiProvider.overrideWithValue(server.api()),
       pollIntervalProvider.overrideWithValue(null),
       prefsStoreProvider.overrideWithValue(prefs ?? MemoryPrefsStore()),
       clockProvider.overrideWithValue(testNow),
+      phonePushProvider.overrideWithValue(push ?? MemoryPhonePush()),
     ];
 
 /// Una schermata con il tema chiaro dell'app e il carattere di sistema.
-Widget app(FakeServer server, Widget home, {AuthService? auth, PrefsStore? prefs}) => ProviderScope(
-      overrides: fakes(server, auth: auth, prefs: prefs),
+Widget app(FakeServer server, Widget home, {AuthService? auth, PrefsStore? prefs, PhonePush? push}) => ProviderScope(
+      overrides: fakes(server, auth: auth, prefs: prefs, push: push),
       child: MaterialApp(theme: casaTheme(Casa.light()), home: home),
     );

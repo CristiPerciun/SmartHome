@@ -19,6 +19,7 @@
     }
    ],
    "tv": null,
+   "riscaldamento": null,
    "parte": null,
    "fissa": true
   },
@@ -82,6 +83,12 @@
      7
     ],
     "tramonto": true
+   },
+   "riscaldamento": {
+    "modo": "manuale",
+    "temperatura": 17.0,
+    "ore": null,
+    "fino_a": "07:00"
    }
   }
  ],

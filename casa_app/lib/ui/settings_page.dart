@@ -1,5 +1,5 @@
-// «Impostazioni», aperta dal pulsante in alto a destra della Casa: le Shelly trovate dal server con la
-// stanza di ogni uscita, il tema dell'app e l'account. Toccando un'uscita si apre il foglio «nome e
+// «Impostazioni», aperta dal pulsante in alto a destra della Casa: gli avvisi su questo telefono (ui/notices.dart),
+// le Shelly trovate dal server con la stanza di ogni uscita, il tema dell'app e l'account. Toccando un'uscita si apre il foglio «nome e
 // stanza», con la stanza da toccare sul modello 3D del piano.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +15,7 @@ import '../theme.dart';
 import 'account_sheets.dart';
 import 'arrival_sheet.dart';
 import 'house_3d.dart';
+import 'notices.dart';
 import 'scenes.dart';
 import 'widgets.dart';
 
@@ -55,13 +56,15 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         Text('Impostazioni', style: c.display(TextScale.x2l)),
                         const SizedBox(height: 2),
-                        Text('Shelly e stanze, aspetto, account', style: c.text(TextScale.sm, color: c.caption)),
+                        Text('Avvisi, Shelly e stanze, aspetto, account', style: c.text(TextScale.sm, color: c.caption)),
                       ],
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
+              const NoticesSection(), // per prima: le Shelly sono tante, sotto non si vedrebbe
+              const SizedBox(height: 32),
               const _ShellySection(),
               const SizedBox(height: 32),
               const _ArrivalSection(),

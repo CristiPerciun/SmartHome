@@ -562,10 +562,62 @@ class SceneStart {
   Map<String, dynamic> toJson() => {'giorni': days, if (sunset) 'tramonto': true else 'ora': hhmm(at ?? 0)};
 }
 
+/// Come una scena vuole il riscaldamento: a una temperatura, spento (resta l'antigelo) o di nuovo la settimana.
+enum HeatMode {
+  warm('manuale'),
+  off('spento'),
+  week('auto');
+
+  const HeatMode(this.word);
+
+  /// La parola di casa-server.
+  final String word;
+}
+
+/// Il riscaldamento di una scena, finché non lo si cambia, per [hours] ore o fino alle [until] (minuti dalla
+/// mezzanotte); poi riprende la settimana.
+class SceneHeating {
+  const SceneHeating({this.mode = HeatMode.warm, this.temperature = 17, this.hours, this.until});
+
+  factory SceneHeating.fromJson(Map<String, dynamic> json) => SceneHeating(
+        mode: HeatMode.values.firstWhere((m) => m.word == json['modo'], orElse: () => HeatMode.warm),
+        temperature: (json['temperatura'] as num?)?.toDouble() ?? 17,
+        hours: (json['ore'] as num?)?.toInt(),
+        until: json['fino_a'] == null ? null : minutesOf(json['fino_a'] as String?),
+      );
+
+  final HeatMode mode;
+  final double temperature;
+  final int? hours, until;
+
+  Map<String, dynamic> toJson() => {
+        'modo': mode.word,
+        'temperatura': mode == HeatMode.warm ? temperature : null,
+        'ore': mode == HeatMode.week ? null : hours,
+        'fino_a': mode == HeatMode.week || until == null ? null : hhmm(until!),
+      };
+
+  /// «a 17,0° fino alle 07:00», «spento per 2 ore», «di nuovo sulla settimana».
+  String get text {
+    final end = switch ((hours, until)) {
+      (_, final int u) => ' fino alle ${hhmm(u)}',
+      (1, _) => " per un'ora",
+      (final int h, _) => ' per $h ore',
+      _ => '',
+    };
+    return switch (mode) {
+      HeatMode.warm => 'a ${temperature.toStringAsFixed(1).replaceAll('.', ',')}°$end',
+      HeatMode.off => 'spento$end',
+      HeatMode.week => 'di nuovo sulla settimana',
+    };
+  }
+}
+
 /// Una scena della casa, da casa-server: uguale per tutti i telefoni. Le luci che non elenca restano
-/// come sono; [tv] null: la TV non la tocca. «Entro in casa» ([isArrival]) è fissa: cambia solo nelle luci.
+/// come sono; [tv] null: la TV non la tocca; [heating] null: nemmeno il riscaldamento. «Entro in casa» ([isArrival]) è
+/// fissa: cambia solo nelle luci.
 class HomeScene {
-  const HomeScene({required this.id, required this.name, this.icon = 'divano', this.lights = const [], this.tv, this.start, this.fixed = false});
+  const HomeScene({required this.id, required this.name, this.icon = 'divano', this.lights = const [], this.tv, this.heating, this.start, this.fixed = false});
 
   factory HomeScene.fromJson(Map<String, dynamic> json) => HomeScene(
         id: json['id'] as String? ?? '',
@@ -573,6 +625,7 @@ class HomeScene {
         icon: json['icona'] as String? ?? 'divano',
         lights: [for (final l in (json['luci'] as List<dynamic>?) ?? const <dynamic>[]) SceneLight.fromJson(l as Map<String, dynamic>)],
         tv: json['tv'] as bool?,
+        heating: json['riscaldamento'] is Map<String, dynamic> ? SceneHeating.fromJson(json['riscaldamento'] as Map<String, dynamic>) : null,
         start: json['parte'] is Map<String, dynamic> ? SceneStart.fromJson(json['parte'] as Map<String, dynamic>) : null,
         fixed: json['fissa'] == true,
       );
@@ -580,6 +633,7 @@ class HomeScene {
   final String id, name, icon;
   final List<SceneLight> lights;
   final bool? tv;
+  final SceneHeating? heating;
   final SceneStart? start;
   final bool fixed;
 
@@ -591,6 +645,7 @@ class HomeScene {
         'icona': icon,
         'luci': [for (final l in lights) l.toJson()],
         'tv': tv,
+        'riscaldamento': heating?.toJson(),
         'parte': start?.toJson(),
       };
 }
@@ -637,7 +692,16 @@ class ScenesState {
 /// Com'è andata una scena: le luci cambiate e quelle che non hanno risposto, le Shelly come sono
 /// adesso, e cosa hanno detto la TV e il riscaldamento («Entro in casa» lo riprende).
 class SceneRun {
-  const SceneRun({required this.name, this.lights = 0, this.failed = 0, this.devices = const [], this.tvError, this.heatingScenario, this.heatingError});
+  const SceneRun({
+    required this.name,
+    this.lights = 0,
+    this.failed = 0,
+    this.devices = const [],
+    this.tvError,
+    this.heatingScenario,
+    this.heatingError,
+    this.heatingDone = false,
+  });
 
   factory SceneRun.fromJson(Map<String, dynamic> json) {
     final heating = json['riscaldamento'] as Map<String, dynamic>?;
@@ -649,6 +713,7 @@ class SceneRun {
       tvError: (json['tv'] as Map<String, dynamic>?)?['error'] as String?,
       heatingScenario: heating?['scenario'] as String?,
       heatingError: heating?['error'] as String?,
+      heatingDone: heating?['fatto'] == true,
     );
   }
 
@@ -656,6 +721,40 @@ class SceneRun {
   final int lights, failed;
   final List<Device> devices;
   final String? tvError, heatingScenario, heatingError;
+
+  /// Il termostato ha preso la temperatura della scena.
+  final bool heatingDone;
+}
+
+/// Un gruppo di avvisi da scegliere: «Termostato», con quello che dice.
+class NoticeKind {
+  const NoticeKind({required this.id, required this.name, required this.text});
+
+  factory NoticeKind.fromJson(Map<String, dynamic> json) =>
+      NoticeKind(id: json['id'] as String? ?? '', name: json['nome'] as String? ?? '', text: json['testo'] as String? ?? '');
+
+  final String id, name, text;
+}
+
+/// Gli avvisi sul telefono come li offre casa-server (GET avvisi). [configured] falso: un server che non li manda ancora.
+class NoticesInfo {
+  const NoticesInfo({this.configured = false, this.key = '', this.kinds = const [], this.night});
+
+  factory NoticesInfo.fromJson(Map<String, dynamic> json) => NoticesInfo(
+        configured: json['configured'] == true,
+        key: json['chiave'] as String? ?? '',
+        kinds: [for (final k in (json['tipi'] as List<dynamic>?) ?? const <dynamic>[]) NoticeKind.fromJson(k as Map<String, dynamic>)],
+        night: switch (json['notte']) { [final String from, final String to] => (from: from, to: to), _ => null },
+      );
+
+  final bool configured;
+
+  /// La chiave con cui il Raspberry firma gli avvisi: il telefono si abbona a quella.
+  final String key;
+  final List<NoticeKind> kinds;
+
+  /// Le ore in cui arriva solo quello che non può aspettare.
+  final ({String from, String to})? night;
 }
 
 /// Un mese dell'anno del contratto del gas (da giugno a maggio).

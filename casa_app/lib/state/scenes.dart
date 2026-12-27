@@ -33,6 +33,7 @@ String sceneMessage(HomeScene s, SceneRun r) {
     if (off > 0) off == 1 ? (on > 0 ? '1 spenta' : '1 luce spenta') : (on > 0 ? '$off spente' : '$off luci spente'),
     if (s.tv == true) 'TV accesa',
     if (s.tv == false) 'TV spenta',
+    if (r.heatingDone && s.heating != null) 'riscaldamento ${s.heating!.text}',
   ];
   var text = parts.isEmpty ? s.name : '${s.name}: ${parts.join(', ')}';
   if (r.failed > 0) text += r.failed == 1 ? ' (1 non risponde)' : ' (${r.failed} non rispondono)';
@@ -120,7 +121,7 @@ class ScenesNotifier extends Notifier<ScenesState> {
       if (!ref.mounted) return Notice(sceneMessage(s, r));
       ref.read(homeProvider.notifier).applyDevices(r.devices);
       if (s.tv != null) ref.read(tvProvider.notifier).refresh();
-      if (r.heatingScenario != null || r.heatingError != null) ref.read(heatingProvider.notifier).refresh();
+      if (r.heatingScenario != null || r.heatingError != null || r.heatingDone) ref.read(heatingProvider.notifier).refresh();
       return Notice(sceneMessage(s, r), error: r.failed > 0 || r.tvError != null || r.heatingError != null);
     } on ApiException catch (e) {
       return Notice(e.message, error: true);

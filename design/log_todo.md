@@ -125,6 +125,12 @@
    - **L'avvio senza la scritta «Casa»:** resta la casa con la finestra che si accende, al centro, e dura 0,4 secondi in meno.
    - **Il touchpad della TV** manda di quanto si è spostato il dito, non più raffiche di frecce: il server tiene premuta la freccia finché il puntatore non ha fatto quella strada (`puntatore.py`). Provato con un dito simulato e una TV finta: la freccia parte dopo 17–50 millesimi di secondo.
 
+20. **Il riscaldamento nelle scene e gli avvisi sul telefono** (27/12). Bozze sul canvas «Scene e automazioni — bozze», pagine «Riscaldamento nella scena» e «Avvisi sul telefono» (https://claude.ai/artifact/YPoPShcFHuAnVtas9rspzL): costruite le due A.
+   - **Nel foglio della scena** il riscaldamento è una riga come le luci: non lo tocca, spento o i gradi, con la temperatura e l'ora in cui riprende la settimana. L'ora di fine c'è sempre, se non la si toglie: senza, la settimana resterebbe ferma. Per la luna e il letto propone 17° fino alle 7.
+   - **Impostazioni → Avvisi:** l'interruttore per questo telefono, quattro gruppi (termostato, gas di oggi, luci, Raspberry) e un avviso di prova. Toccando un avviso si apre la pagina di cui parla.
+   - Chi riceve gli avvisi ad app chiusa è `web/avvisi/sw.js`. Sta in una cartella sua perché Flutter, a ogni avvio, toglie i service worker della pagina.
+   - Il messaggio ha il formato che gli iPhone recenti mostrano da soli («Declarative Web Push»); gli altri lo passano al service worker.
+
 ## File
 
 | File | Cos'è |

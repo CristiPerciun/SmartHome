@@ -32,6 +32,7 @@ import 'floor_bar.dart';
 import 'gas.dart';
 import 'heating.dart';
 import 'house_3d.dart';
+import 'notices.dart';
 import 'scenes.dart';
 import 'settings_page.dart';
 import 'side_menu.dart';
@@ -48,7 +49,7 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = Casa.of(context);
     // la SafeArea tiene la fine della pagina sopra l'indicatore Home
-    return Scaffold(backgroundColor: c.bgApp, body: const SafeArea(child: CasaScreen()));
+    return Scaffold(backgroundColor: c.bgApp, body: const SafeArea(child: NoticeOpener(child: CasaScreen())));
   }
 }
 

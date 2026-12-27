@@ -24,11 +24,14 @@ Future<void> tapText(WidgetTester tester, String text, {int at = 0}) async {
   await tester.pumpAndSettle();
 }
 
+/// «—» nella riga del riscaldamento: la scena non lo tocca.
+Finder heatUntouched() => find.descendant(of: find.ancestor(of: find.text('Gradi'), matching: find.byType(Row)).first, matching: find.text('—'));
+
 Finder action(String label) => find.byWidgetPredicate((w) => w is ActionTile && w.label == label);
 
-Future<FakeServer> openCasa(WidgetTester tester, {Map<String, dynamic>? scenes, MemoryPrefsStore? prefs}) async {
+Future<FakeServer> openCasa(WidgetTester tester, {Map<String, dynamic>? scenes, MemoryPrefsStore? prefs, Map<String, dynamic>? heating}) async {
   screen(tester, const Size(430, 2000));
-  final server = FakeServer(scenes: scenes ?? FakeServer.casaScenes());
+  final server = FakeServer(scenes: scenes ?? FakeServer.casaScenes(), heating: heating);
   await tester.pumpWidget(app(server, const HomePage(), prefs: prefs));
   await tester.pumpAndSettle();
   return server;
@@ -50,8 +53,22 @@ void main() {
         {'dispositivo': 'c4dd57000002', 'uscita': 1, 'accesa': false, 'luminosita': null},
       ],
       'tv': true,
+      'riscaldamento': null,
       'parte': {'giorni': [1, 2, 3, 4, 5], 'ora': '19:30'},
     });
+    // «Notte» porta anche il riscaldamento a 17° fino alle 7
+    final notte = s.others.last;
+    expect((notte.heating!.mode, notte.heating!.temperature, notte.heating!.until, notte.heating!.hours), (HeatMode.warm, 17.0, 7 * 60, null));
+    expect(notte.toJson()['riscaldamento'], {'modo': 'manuale', 'temperatura': 17.0, 'ore': null, 'fino_a': '07:00'});
+    expect(sceneMessage(notte, const SceneRun(name: 'Notte', lights: 2, heatingDone: true)), 'Notte: 1 luce accesa, 1 spenta, riscaldamento a 17,0° fino alle 07:00');
+    expect(sceneMessage(notte, const SceneRun(name: 'Notte', heatingError: 'Il cloud di Finder non risponde')),
+        'Notte: 1 luce accesa, 1 spenta · riscaldamento: Il cloud di Finder non risponde');
+    expect([
+      const SceneHeating(mode: HeatMode.off, hours: 1).text,
+      const SceneHeating(temperature: 20.5, hours: 3).text,
+      const SceneHeating(mode: HeatMode.week, until: 60).text,
+    ], ["spento per un'ora", 'a 20,5° per 3 ore', 'di nuovo sulla settimana']);
+    expect(const SceneHeating(mode: HeatMode.week, hours: 2).toJson(), {'modo': 'auto', 'temperatura': null, 'ore': null, 'fino_a': null});
 
     // vale quando la casa è già così: con le Shelly di prima no, dopo la scena sì
     final before = devicesFromJson((fixture('devices.json') as Map<String, dynamic>)['devices']);
@@ -138,10 +155,77 @@ void main() {
         {'dispositivo': 'c4dd57000003', 'uscita': 0, 'accesa': true, 'luminosita': 50},
       ],
       'tv': null,
+      'riscaldamento': null,
       'parte': {'giorni': [1, 2, 3, 4, 5], 'tramonto': true},
     });
     expect(find.text('«Film» salvata'), findsOneWidget);
     expect(find.text('Film'), findsOneWidget); // nella carta
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('il riscaldamento nella scena: una riga come le luci, con la temperatura e la fine', (tester) async {
+    final server = await openCasa(tester, heating: FakeServer.calore());
+    Map<String, dynamic>? sent(String call) => (server.bodies[call] as Map<String, dynamic>)['riscaldamento'] as Map<String, dynamic>?;
+    await tapText(tester, 'Nuova scena');
+    expect(find.text('Riscaldamento'), findsWidgets);
+    expect(find.text('Fino alle'), findsNothing);
+
+    // di giorno si parte dalla temperatura voluta adesso, e la fine c'è sempre
+    await tapText(tester, 'Gradi');
+    expect(find.text('21,0°'), findsOneWidget);
+    expect(find.text('23:00'), findsOneWidget);
+    await tester.tap(heatUntouched());
+    await tester.pumpAndSettle();
+    expect(find.text('Fino alle'), findsNothing);
+    // per la notte 17° fino alle 7
+    await tester.enterText(find.byType(TextField), 'Buonanotte');
+    await tester.tap(find.byIcon(Icons.bed_outlined));
+    await tapText(tester, 'Gradi');
+    expect(find.text('17,0°'), findsOneWidget);
+    expect(find.text('07:00'), findsOneWidget);
+    // il termostato di prova è in manuale: finita la scena non ci torna, e lo si dice
+    expect(find.text('Buonanotte porta il riscaldamento a 17,0° fino alle 07:00. Poi riprende la settimana, anche se adesso è in manuale.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Mezzo grado in meno'));
+    await tester.pump();
+    await tester.tap(find.byTooltip("Mezz'ora prima"));
+    await tester.pump();
+    await tapText(tester, 'Prova adesso');
+    expect(sent('POST scenes/prova'), {'modo': 'manuale', 'temperatura': 16.5, 'ore': null, 'fino_a': '06:30'});
+
+    // senza fine lo si dice chiaro
+    await tapText(tester, 'Senza fine');
+    expect(find.text('Finché non lo cambi'), findsOneWidget);
+    expect(find.text('Buonanotte porta il riscaldamento a 16,5°. Il riscaldamento resta così finché non lo cambi.'), findsOneWidget);
+    await tapText(tester, "Metti un'ora di fine");
+    expect(find.text('07:00'), findsOneWidget);
+
+    await tapText(tester, 'Spento');
+    expect(find.text('Temperatura'), findsNothing);
+    await tapText(tester, 'Salva scena');
+    expect(sent('POST scenes'), {'modo': 'spento', 'temperatura': null, 'ore': null, 'fino_a': '07:00'});
+    expect(find.text('«Buonanotte» salvata'), findsOneWidget);
+
+    // una scena che ce l'ha già la mostra, e la si può togliere
+    await tester.longPress(find.text('Notte'));
+    await tester.pumpAndSettle();
+    expect(find.text('17,0°'), findsOneWidget);
+    expect(find.text('07:00'), findsOneWidget);
+    await tester.tap(heatUntouched());
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Salva modifiche');
+    expect((server.bodies['PATCH scenes/notte'] as Map<String, dynamic>).containsKey('riscaldamento'), isTrue);
+    expect(sent('PATCH scenes/notte'), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('senza termostato la riga non c\'è, e la scena tiene quello che aveva', (tester) async {
+    final server = await openCasa(tester);
+    await tester.longPress(find.text('Notte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gradi'), findsNothing);
+    await tapText(tester, 'Salva modifiche');
+    expect(((server.bodies['PATCH scenes/notte'] as Map<String, dynamic>)['riscaldamento'] as Map)['temperatura'], 17.0);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -180,6 +264,7 @@ void main() {
         {'dispositivo': 'c4dd57000003', 'uscita': 0, 'accesa': true, 'luminosita': null},
       ],
       'tv': null,
+      'riscaldamento': null,
       'parte': null,
     });
     expect(prefs.read('casa.entro'), isNull); // ora sta sul server

@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'errors.dart';
 import 'models.dart';
+import 'state/phone_push.dart' show PhoneKeys;
 
 export 'errors.dart' show ApiException;
 
@@ -199,6 +200,30 @@ class CasaApi {
   /// si era fuori).
   Future<(HeatingState, String?)> heatingBack() async {
     return _read('POST', 'termostato/rientro', (data) => (HeatingState.fromJson(data), data['ripreso'] as String?));
+  }
+
+  /// Gli avvisi sul telefono: la chiave per abbonarsi e i gruppi. Un server di prima (404) non li manda.
+  Future<NoticesInfo> notices() async {
+    try {
+      return await _read('GET', 'avvisi', NoticesInfo.fromJson);
+    } on ApiException catch (e) {
+      if (e.status == 404 || e.status == 405) return const NoticesInfo();
+      rethrow;
+    }
+  }
+
+  /// Segna questo telefono, o ne cambia i gruppi: quelli che il server tiene. [page] è l'app che un avviso apre.
+  Future<Set<String>> noticesOn(PhoneKeys phone, {required String page, required Set<String> kinds}) => _read(
+      'POST', 'avvisi/telefono', (data) => {for (final k in (data['tipi'] as List<dynamic>?) ?? const <dynamic>[]) k as String},
+      {...phone.toJson(), 'pagina': page, 'tipi': kinds.toList()});
+
+  Future<void> noticesOff(String endpoint) async {
+    await _send('POST', 'avvisi/telefono/togli', {'endpoint': endpoint});
+  }
+
+  /// Un avviso di prova, solo a questo telefono.
+  Future<void> noticesTest(String endpoint) async {
+    await _send('POST', 'avvisi/prova', {'endpoint': endpoint});
   }
 
   /// Una richiesta e la lettura della sua risposta: se i dati non hanno la forma attesa è un [ApiException].

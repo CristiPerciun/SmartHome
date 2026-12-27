@@ -2,8 +2,8 @@
 // - la carta «Scene» nella scheda Casa (proposta C): le scene a quadretti, un tocco le fa partire,
 //   tenendole premute si cambiano;
 // - il foglio della scena (tavola S1): nome e icona, cosa fa ogni luce (la lascia, la spegne o la
-//   accende, con la luminosità per un dimmer), la TV, e se parte anche da sola (proposta X: nei giorni
-//   scelti a un'ora, o al tramonto);
+//   accende, con la luminosità per un dimmer), la TV, il riscaldamento (bozza R1: una riga come le luci, con la
+//   temperatura e l'ora di fine), e se parte anche da sola (proposta X: nei giorni scelti a un'ora, o al tramonto);
 // - «Entro in casa» (tavola S2): le luci che accende, uguali su tutti i telefoni.
 // Le scene stanno su casa-server, che le fa partire anche da sole, a telefono spento.
 import 'dart:async';
@@ -168,12 +168,12 @@ class _SceneButton extends StatelessWidget {
 /// Cosa fa una luce nella scena: la lascia com'è (null), la spegne, o la accende ([level] per un dimmer).
 typedef _Pick = ({bool on, int? level});
 
-/// Una riga del foglio: una luce della casa, o la TV.
+/// Una riga del foglio: una luce della casa, la TV, o il riscaldamento.
 class _Row {
-  const _Row({required this.key, required this.name, required this.where, this.dimmer = false, this.level, this.tv = false, this.tree = false});
+  const _Row({required this.key, required this.name, required this.where, this.dimmer = false, this.level, this.tv = false, this.tree = false, this.heating = false});
 
   final String key, name, where;
-  final bool dimmer, tv, tree;
+  final bool dimmer, tv, tree, heating;
 
   /// La luminosità di adesso, da proporre accendendola.
   final int? level;
@@ -197,6 +197,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
   late String _icon = _old?.icon ?? 'divano';
   late final Map<String, _Pick> _picks = {for (final l in _old?.lights ?? const <SceneLight>[]) l.key: (on: l.on, level: l.brightness)};
   late bool? _tv = _old?.tv;
+  late SceneHeating? _heat = _old?.heating;
   late bool _auto = _old?.start != null;
   late bool _sunset = _old?.start?.sunset ?? false;
   late final Set<int> _days = {...?_old?.start?.days};
@@ -218,10 +219,11 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     super.dispose();
   }
 
-  /// Le righe del foglio per piano: le luci delle stanze, e la TV nel secondo piano.
+  /// Le righe del foglio per piano: le luci delle stanze, il riscaldamento nel primo piano e la TV nel secondo.
   List<(String, List<_Row>)> _floors() {
     final groups = ref.watch(roomGroupsProvider);
     final hasTv = !_arrival && ref.watch(tvProvider.select((t) => t.configured));
+    final hasHeating = !_arrival && ref.watch(heatingProvider.select((h) => h.configured));
     final out = <String, List<_Row>>{};
     for (final g in groups) {
       for (final i in g.items) {
@@ -235,6 +237,9 @@ class _ScenePageState extends ConsumerState<ScenePage> {
               tree: g.room.id == treeRoom,
             ));
       }
+    }
+    if (hasHeating) {
+      out.putIfAbsent(FloorFilter.primo.title, () => []).add(const _Row(key: 'riscaldamento', name: 'Riscaldamento', where: 'Il termostato', heating: true));
     }
     if (hasTv) out.putIfAbsent(FloorFilter.secondo.title, () => []).add(const _Row(key: 'tv', name: 'TV', where: 'La TV della sala', tv: true));
     return [for (final e in out.entries) (e.key, e.value)];
@@ -252,12 +257,21 @@ class _ScenePageState extends ConsumerState<ScenePage> {
         icon: _icon,
         lights: _lights(),
         tv: _arrival ? null : _tv,
+        heating: _arrival ? null : _heat,
         start: _arrival || !_auto ? null : SceneStart(days: _days.toList()..sort(), at: _sunset ? null : _at, sunset: _sunset),
       );
 
+  /// Da dove si parte scegliendo i gradi: per la notte 17° fino alle 7, se no la temperatura voluta adesso fino alle 23.
+  /// L'ora di fine c'è sempre: senza, la settimana del riscaldamento resterebbe ferma.
+  SceneHeating _proposedHeat() {
+    if (const {'luna', 'letto'}.contains(_icon)) return const SceneHeating(temperature: 17, until: 7 * 60);
+    final now = ref.read(heatingProvider).main?.setpoint;
+    return SceneHeating(temperature: now == null || now < 5 || now > 30 ? 20 : (now * 2).round() / 2, until: 23 * 60);
+  }
+
   String? _problem() {
     if (!_arrival && _name.text.trim().isEmpty) return 'Dai un nome alla scena';
-    if (_picks.isEmpty && _tv == null) return _arrival ? 'Scegli almeno una luce da accendere' : 'Scegli almeno una luce da accendere o spegnere';
+    if (_picks.isEmpty && _tv == null && _heat == null) return _arrival ? 'Scegli almeno una luce da accendere' : 'Scegli almeno una cosa che la scena deve fare';
     if (!_arrival && _auto && _days.isEmpty) return 'Scegli almeno un giorno';
     return null;
   }
@@ -289,7 +303,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     }
     setState(() => _trying = true);
     final d = _draft();
-    final notice = await ref.read(scenesProvider.notifier).run(HomeScene(id: '', name: d.name.isEmpty ? 'Prova' : d.name, lights: d.lights, tv: d.tv), draft: true);
+    final notice = await ref.read(scenesProvider.notifier).run(HomeScene(id: '', name: d.name.isEmpty ? 'Prova' : d.name, lights: d.lights, tv: d.tv, heating: d.heating), draft: true);
     if (!mounted) return;
     setState(() => _trying = false);
     showToast(context, notice.message, error: notice.error);
@@ -323,7 +337,7 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     final on = <String>[], off = <String>[];
     for (final (_, rows) in floors) {
       for (final r in rows) {
-        if (r.tv) continue;
+        if (r.tv || r.heating) continue;
         final p = _picks[r.key];
         if (p == null) continue;
         if (p.on) {
@@ -337,9 +351,28 @@ class _ScenePageState extends ConsumerState<ScenePage> {
     if (_tv == false) off.add('la TV');
     String list(List<String> xs) => xs.length < 2 ? xs.join() : '${xs.sublist(0, xs.length - 1).join(', ')} e ${xs.last}';
     final who = _arrival ? 'Entro in casa' : (_name.text.trim().isEmpty ? 'La scena' : _name.text.trim());
-    if (on.isEmpty && off.isEmpty) return _arrival ? 'Scegli le luci che accende quando entri.' : 'Scegli cosa fa: tocca «Accesa» o «Spenta» accanto alle luci.';
-    final does = [if (on.isNotEmpty) 'accende ${list(on)}', if (off.isNotEmpty) 'spegne ${list(off)}'].join(', ');
-    var text = '$who $does. Le altre luci restano come sono.';
+    final heat = _arrival ? null : _heat;
+    if (on.isEmpty && off.isEmpty && heat == null) return _arrival ? 'Scegli le luci che accende quando entri.' : 'Scegli cosa fa: tocca «Accesa» o «Spenta» accanto alle luci.';
+    final warm = switch (heat?.mode) {
+      null => null,
+      HeatMode.week => 'rimette il riscaldamento sulla settimana',
+      HeatMode.off => 'mette il riscaldamento ${heat!.text}',
+      HeatMode.warm => 'porta il riscaldamento ${heat!.text}',
+    };
+    final does = [if (on.isNotEmpty) 'accende ${list(on)}', if (off.isNotEmpty) 'spegne ${list(off)}', ?warm].join(', ');
+    var text = '$who $does.';
+    if (heat != null && heat.mode != HeatMode.week) {
+      // il termostato, finito il tempo, torna sempre alla settimana: chi lo tiene in manuale o spento deve saperlo prima
+      final heating = ref.watch(heatingProvider);
+      final now = heating.main;
+      final instead = now == null || heating.away != null
+          ? ''
+          : now.off
+              ? ', anche se adesso è spento'
+              : (now.mode == 'manual' && now.until == null ? ', anche se adesso è in manuale' : '');
+      text += heat.until == null && heat.hours == null ? ' Il riscaldamento resta così finché non lo cambi.' : ' Poi riprende la settimana$instead.';
+    }
+    if (on.isNotEmpty || off.isNotEmpty) text += ' Le altre luci restano come sono.';
     if (!_arrival && _auto && _days.isNotEmpty) {
       final days = daysSentence(_days);
       final when = days[0].toLowerCase() + days.substring(1);
@@ -444,26 +477,29 @@ class _ScenePageState extends ConsumerState<ScenePage> {
         const SizedBox(height: 22),
         Text('Cosa fa', style: c.text(TextScale.md, weight: FontWeight.w600, color: c.textStrong)),
         const SizedBox(height: 4),
-        Text("Per ogni luce: la lascia com'è, la spegne o la accende. Quelle che non tocca restano come sono.", style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
+        Text("Per ogni cosa: la lascia com'è, la spegne o la accende. Quello che non tocca resta come è.", style: c.text(TextScale.sm, leading: 1.45, color: c.caption)),
         for (final (floor, rows) in floors) ...[
           Padding(
             padding: const EdgeInsets.only(top: 14, bottom: 2),
             child: Text(floor.toUpperCase(), style: c.mono(TextScale.xs, weight: FontWeight.w400, color: c.caption).copyWith(letterSpacing: 0.9)),
           ),
           for (final r in rows)
-            _SceneLine(
-              row: r,
-              pick: r.tv ? (_tv == null ? null : (on: _tv!, level: null)) : _picks[r.key],
-              onChanged: (p) => setState(() {
-                if (r.tv) {
-                  _tv = p?.on;
-                } else if (p == null) {
-                  _picks.remove(r.key);
-                } else {
-                  _picks[r.key] = p;
-                }
-              }),
-            ),
+            if (r.heating)
+              _HeatLine(row: r, heating: _heat, proposed: _proposedHeat, onChanged: (h) => setState(() => _heat = h))
+            else
+              _SceneLine(
+                row: r,
+                pick: r.tv ? (_tv == null ? null : (on: _tv!, level: null)) : _picks[r.key],
+                onChanged: (p) => setState(() {
+                  if (r.tv) {
+                    _tv = p?.on;
+                  } else if (p == null) {
+                    _picks.remove(r.key);
+                  } else {
+                    _picks[r.key] = p;
+                  }
+                }),
+              ),
         ],
         if (floors.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text('Nessuna luce in una stanza: le stanze si scelgono in Impostazioni.', style: c.text(TextScale.sm, color: c.caption))),
         const SizedBox(height: 18),
@@ -641,10 +677,130 @@ class _SceneLine extends StatelessWidget {
   }
 }
 
-/// Le tre scelte di una luce: «—» (la lascia), «Spenta», «Accesa»; piena quella scelta.
-class _Tri extends StatelessWidget {
-  const _Tri({required this.label, required this.value, required this.onChanged});
+/// Il riscaldamento nel foglio della scena, una riga come le luci: lo lascia, lo spegne o lo porta a una temperatura, con
+/// l'ora in cui riprende la settimana.
+class _HeatLine extends StatelessWidget {
+  const _HeatLine({required this.row, required this.heating, required this.onChanged, required this.proposed});
 
+  final _Row row;
+  final SceneHeating? heating;
+  final ValueChanged<SceneHeating?> onChanged;
+
+  /// Da dove si parte quando lo si accende.
+  final SceneHeating Function() proposed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Casa.of(context);
+    final h = heating;
+    SceneHeating with_({HeatMode? mode, double? temperature, int? until, int? hours}) =>
+        SceneHeating(mode: mode ?? h!.mode, temperature: temperature ?? h!.temperature, until: until, hours: hours);
+    Widget step(IconData icon, String tooltip, VoidCallback? onPressed) =>
+        CasaIconButton(icon: icon, tooltip: tooltip, outline: true, size: 36, iconSize: 18, onPressed: onPressed);
+    Widget value(String text) => SizedBox(width: 60, child: Text(text, textAlign: TextAlign.center, style: c.mono(TextScale.base, color: c.textStrong)));
+    Widget link(String text, VoidCallback onTap) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Center(
+              widthFactor: 1,
+              child: Text(text, style: c.text(TextScale.sm, color: c.textBody).copyWith(decoration: TextDecoration.underline, decorationColor: c.textMuted)),
+            ),
+          ),
+        );
+    final t = h?.temperature ?? 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.divider))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.local_fire_department_outlined, size: 18, color: c.textStrong),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.base, color: c.textStrong)),
+                    Text(row.where, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.text(TextScale.xs, color: c.caption)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _Tri(
+                label: row.name,
+                options: const [('—', "lo lascia com'è"), ('Spento', 'lo spegne'), ('Gradi', 'lo porta a una temperatura')],
+                value: switch (h?.mode) { null => 0, HeatMode.off => 1, HeatMode.warm => 2, HeatMode.week => -1 },
+                onChanged: (v) {
+                  if (v == 0) return onChanged(null);
+                  final mode = v == 1 ? HeatMode.off : HeatMode.warm;
+                  final from = h == null || h.mode == HeatMode.week ? proposed() : h;
+                  onChanged(SceneHeating(mode: mode, temperature: from.temperature, until: from.until, hours: from.hours));
+                },
+              ),
+            ],
+          ),
+          if (h?.mode == HeatMode.warm)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text('Temperatura', style: c.text(TextScale.xs, color: c.caption)),
+                  const SizedBox(width: 6),
+                  step(Icons.remove_rounded, 'Mezzo grado in meno', t > 5 ? () => onChanged(with_(temperature: t - 0.5, until: h!.until, hours: h.hours)) : null),
+                  value(deg(t)),
+                  step(Icons.add_rounded, 'Mezzo grado in più', t < 30 ? () => onChanged(with_(temperature: t + 0.5, until: h!.until, hours: h.hours)) : null),
+                ],
+              ),
+            ),
+          if (h != null && h.mode != HeatMode.week)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  if (h.until case final until?) ...[
+                    link('Senza fine', () => onChanged(with_())),
+                    const Spacer(),
+                    Text('Fino alle', style: c.text(TextScale.xs, color: c.caption)),
+                    const SizedBox(width: 6),
+                    step(Icons.remove_rounded, "Mezz'ora prima", () => onChanged(with_(until: (until - 30) % 1440))),
+                    value(hhmm(until)),
+                    step(Icons.add_rounded, "Mezz'ora dopo", () => onChanged(with_(until: (until + 30) % 1440))),
+                  ] else ...[
+                    const Spacer(),
+                    Flexible(
+                      flex: 8,
+                      child: Text(h.hours == null ? 'Finché non lo cambi' : 'Per ${h.hours} ore', style: c.text(TextScale.sm, color: c.caption)),
+                    ),
+                    const SizedBox(width: 10),
+                    link("Metti un'ora di fine", () => onChanged(with_(until: proposed().until))),
+                  ],
+                ],
+              ),
+            ),
+          if (h?.mode == HeatMode.week)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Riprende la settimana del riscaldamento.', textAlign: TextAlign.right, style: c.text(TextScale.sm, color: c.caption)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le tre scelte di una riga: «—» (la lascia), «Spenta», «Accesa»; piena quella scelta.
+class _Tri extends StatelessWidget {
+  const _Tri({required this.label, required this.value, required this.onChanged, this.options = lightOptions});
+
+  static const lightOptions = [('—', "la lascia com'è"), ('Spenta', 'la spegne'), ('Accesa', 'la accende')];
+
+  /// La parola sul pulsante e quella per chi non vede lo schermo.
+  final List<(String, String)> options;
   final String label;
   final int value;
   final ValueChanged<int> onChanged;
@@ -652,7 +808,6 @@ class _Tri extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Casa.of(context);
-    const options = [('—', "la lascia com'è"), ('Spenta', 'la spegne'), ('Accesa', 'la accende')];
     return Container(
       decoration: BoxDecoration(border: Border.all(color: c.borderStrong), borderRadius: BorderRadius.circular(8)),
       clipBehavior: Clip.antiAlias,

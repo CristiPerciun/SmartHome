@@ -1,0 +1,30 @@
+{
+ "configured": true,
+ "chiave": "CHIAVE",
+ "notte": [
+  "22:30",
+  "07:30"
+ ],
+ "tipi": [
+  {
+   "id": "termostato",
+   "nome": "Termostato",
+   "testo": "Non si collega, o le pile stanno finendo"
+  },
+  {
+   "id": "gas",
+   "nome": "Gas di oggi",
+   "testo": "La caldaia ha usato le ore di oggi"
+  },
+  {
+   "id": "luci",
+   "nome": "Luci",
+   "testo": "Una Shelly non risponde o segnala un guasto"
+  },
+  {
+   "id": "raspberry",
+   "nome": "Raspberry",
+   "testo": "È rimasto spento, o non riesce a salvare"
+  }
+ ]
+}
