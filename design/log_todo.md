@@ -8,7 +8,7 @@
 
 ## Cosa ho fatto
 
-1. **Letto il progetto.** L'app Flutter `casa_app` (accesso, casa, «Shelly e stanze»), le API e le stanze di `casa-server`, il modello three.js di `Casa su tre piani 3D`. I dati di esempio del design vengono dai JSON dei test dell'app.
+1. **Letto il progetto.** L'app Flutter `casa_app` (accesso, casa, «Shelly e stanze»), le API e le stanze di `casa-server`, il modello three.js di `Casa su tre piani 3D` (il primo modello, tolto da questo repository il 28/12/2026). I dati di esempio del design vengono dai JSON dei test dell'app.
 2. **Scelto lo stile, confermato da te.** Il look del modello 3D: plastico bianco, grafite, font Barlow, ambra per le luci accese. Non ho usato «CustomBrandGuideline», il design system predefinito dell'organizzazione in Claude Design, perché l'app è un progetto personale. Dopo, su tua richiesta, la casa non è più un plastico ma ha materiali veri (punto 6); grafite, Barlow e ambra restano lo stile dell'interfaccia.
 3. **Creato il modulo `casa3d`.** È il modello 3D della casa da mettere in qualsiasi pagina, comandato dagli attributi di un `<canvas data-casa3d>`:
    - viste: esterno, tutta la casa (i tre piani affiancati), un piano, una stanza, con il volo della telecamera dall'una all'altra;
@@ -146,7 +146,7 @@
 | `canvas/project/*.dc.html` | Le schermate, identiche a quelle pubblicate (`Main` = Casa, `Stanza`, `Shelly`, `ShellyStanza`, `Accesso`, `Tablet`). Se le modifichi nel canvas a mano, queste copie restano indietro. |
 | `casa3d/src/embed.js` | Sorgente del modulo 3D. |
 | `casa3d/src/tree.js` | L'albero di Natale (punto 18). |
-| `casa3d/src/data.js`, `casa3d/src/parete.json` | Copie identiche di quelle di `Casa su tre piani 3D/sorgenti/src` all'11/12/2026. Se il modello cambia, vanno ricopiate. |
+| `casa3d/src/data.js`, `casa3d/src/parete.json` | Le misure della casa e la parete attrezzata. Nati l'11/12/2026 come copia del primo modello, che dal 28/12/2026 non è più in questo repository: ora si modificano qui. |
 | `casa3d/dist/casa3d.js` | Il modulo compilato, three.js r187 compreso (664 KB). Copiato uguale in `casa_app/web/casa3d.js`. |
 | `casa3d/dist/test.html` | Pagina di prova con cinque viste diverse e alcuni pulsanti. |
 | `casa3d/dist/vista.html` | Una sola casa a tutta pagina, con gli attributi presi dall'indirizzo: `vista.html?view=floor&floor=1&lit=soggiorno:1`. Comoda per guardare i dettagli. |

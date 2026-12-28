@@ -1,11 +1,9 @@
 # SmartHome
 
-La casa su tre piani in digitale:
+La casa su tre piani in digitale. **Casa** è l'app per accendere e spegnere le luci Shelly dal telefono, in casa e fuori casa. È fatta di due parti:
 
-- **Casa su tre piani 3D**: il modello 3D interattivo della casa, con le misure in rosso della pianta, le stanze cliccabili e gli arredi.
-- **Casa**: l'app per accendere e spegnere le luci Shelly dal telefono, in casa e fuori casa. È fatta di due parti:
-  - `casa_app`, qui: l'app Flutter, una web app che si installa come un'app;
-  - il server `casa-server`, che gira sul Raspberry Pi. Dal 14/12/2026 sta nel repository **sv_home**, cartella `smart-home-sv`, insieme agli altri servizi del Raspberry. È privato: sul PC sta in `WorkSpace\sv_home\smart-home-sv`, accanto a questa cartella, e il suo README spiega installazione, account, impostazioni, API e problemi comuni.
+- `casa_app`, qui: l'app Flutter, una web app che si installa come un'app;
+- il server `casa-server`, che gira sul Raspberry Pi. Dal 14/12/2026 sta nel repository **sv_home**, cartella `smart-home-sv`, insieme agli altri servizi del Raspberry. È privato: sul PC sta in `WorkSpace\sv_home\smart-home-sv`, accanto a questa cartella, e il suo README spiega installazione, account, impostazioni, API e problemi comuni.
 
 Questo repository invece è pubblico, quindi qui non ci sono password, chiavi, né dominio, indirizzo e utente del Raspberry: dove servono trovi `<il-tuo-dominio>`, `<utente>` e `<ip-del-raspberry>`, e i valori veri sono nel README di sv_home.
 
@@ -50,7 +48,6 @@ Per partire:
 ```
 SmartHome/
 ├─ README.md
-├─ Casa su tre piani 3D/        modello 3D: apri "Casa su tre piani.html"
 ├─ casa_app/                    app Flutter "Casa"
 │  ├─ lib/                      tema Sistem (theme.dart) e schermate: accesso, Casa, «Regola», Impostazioni
 │  ├─ web/                      pagina, icone, manifest, casa3d.js (la casa 3D) e invito/ (l'invito a installarla)
